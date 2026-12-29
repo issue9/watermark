@@ -13,7 +13,12 @@
 /testdata/output/*
 !/testdata/output/.gitkeep
 
+# ide
 *.swp
 .DS_Store
 .idea/
 .vscode/
+.vs/
+
+# ai
+.workbuddy/
