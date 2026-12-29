@@ -12,6 +12,9 @@ watermark 提供了简单的图片水印处理功能。支持处理 GIF、PNG �
 水印的第二帧与被渲染图片的第二帧合并，依次类推。水印帧数不够的，则循环使用，
 直到被渲染图片的帧数用完。
 
+当水印和原图都是 GIF 时，每帧按合成后实际使用的颜色生成调色板。
+不超过 256 色时保留原色，超过时保留透明色并将相近的颜色合并。
+
 ```go
 w, err := watermark.New("./path/to/watermark/file", 2, watermark.Center)
 if err != nil{

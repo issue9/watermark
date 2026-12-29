@@ -8,6 +8,7 @@ package watermark
 import (
 	"errors"
 	"image"
+	"image/color"
 	"image/draw"
 	"image/gif"
 	"image/jpeg"
@@ -48,7 +49,7 @@ type Pos int
 // Watermark 用于给图片添加水印功能
 //
 // 目前支持 gif、jpeg 和 png 三种图片格式。
-// 若是 gif 图片，则只取图片的第一帧；png 支持透明背景。
+// GIF 水印在 GIF 图片上按帧循环使用，在其它图片上只取第一帧；png 支持透明背景。
 type Watermark struct {
 	image   image.Image // 水印图片
 	gifImg  *gif.GIF    // 如果是 GIF 图片，image 保存第一帧的图片， gifImg 保存全部内容
@@ -210,21 +211,9 @@ func (w *Watermark) markGIF(src io.ReadWriteSeeker) error {
 			draw.Draw(dstImg, dstImg.Bounds(), w.image, point, draw.Over)
 			srcGIF.Image[index] = dstImg
 		}
-	} else { // 水印也是 GIF
-		windex := 0
-		wmax := len(w.gifImg.Image)
+	} else { // 水印也是 GIF，按帧循环使用
 		for index, img := range srcGIF.Image {
-			dstImg := image.NewPaletted(img.Bounds(), img.Palette)
-			draw.Draw(dstImg, dstImg.Bounds(), img, image.Point{}, draw.Src)
-
-			// 获取对应帧数的水印图片
-			if windex >= wmax {
-				windex = 0
-			}
-			draw.Draw(dstImg, dstImg.Bounds(), w.gifImg.Image[windex], point, draw.Over)
-			windex++
-
-			srcGIF.Image[index] = dstImg
+			mergeGIFFrame(img, w.gifImg.Image[index%len(w.gifImg.Image)], point)
 		}
 	}
 
@@ -232,6 +221,80 @@ func (w *Watermark) markGIF(src io.ReadWriteSeeker) error {
 		return err
 	}
 	return gif.EncodeAll(src, srcGIF)
+}
+
+// 直接在背景帧上绘制会丢失原调色板中没有的水印颜色。
+// 先合成，再用实际可见的颜色为每一帧建立独立的调色板。
+func mergeGIFFrame(dst, mark *image.Paletted, point image.Point) {
+	b := dst.Bounds()
+	if !b.Overlaps(mark.Bounds().Sub(point)) {
+		return
+	}
+	frame := image.NewRGBA(b)
+	draw.Draw(frame, b, dst, b.Min, draw.Src)
+	draw.Draw(frame, b, mark, b.Min.Add(point), draw.Over)
+
+	// GIF 只有完全透明和完全不透明两种情况，合成后最多有 512 种颜色。
+	indices := make(map[color.RGBA]uint8)
+	var colors []color.RGBA
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			c := frame.RGBAAt(x, y)
+			if _, ok := indices[c]; !ok {
+				indices[c] = 0
+				colors = append(colors, c)
+			}
+		}
+	}
+
+	dst.Palette = gifPalette(colors)
+	for _, c := range colors {
+		indices[c] = uint8(dst.Palette.Index(c))
+	}
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			dst.SetColorIndex(x, y, indices[frame.RGBAAt(x, y)])
+		}
+	}
+}
+
+// 超出 GIF 的 256 色限制时，优先保留透明色，每次选取与已选颜色
+// 差异最大的颜色，避免单独使用背景或水印的调色板。
+func gifPalette(colors []color.RGBA) color.Palette {
+	p := make(color.Palette, 0, min(len(colors), 256))
+	if len(colors) <= 256 {
+		for _, c := range colors {
+			p = append(p, c)
+		}
+		return p
+	}
+
+	next := 0
+	for i, c := range colors {
+		if c.A == 0 {
+			next = i
+			break
+		}
+	}
+
+	nearest := make([]int, len(colors))
+	for len(p) < 256 {
+		c := colors[next]
+		p = append(p, c)
+		maxDist := 0
+		for i, v := range colors {
+			r, g, b := int(c.R)-int(v.R), int(c.G)-int(v.G), int(c.B)-int(v.B)
+			a := int(c.A) - int(v.A)
+			d := r*r + g*g + b*b + a*a
+			if len(p) == 1 || d < nearest[i] {
+				nearest[i] = d
+			}
+			if nearest[i] > maxDist {
+				maxDist, next = nearest[i], i
+			}
+		}
+	}
+	return p
 }
 
 func (w *Watermark) checkTooLarge(start image.Point, dst image.Rectangle) error {
