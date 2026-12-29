@@ -2,11 +2,13 @@
 //
 // SPDX-License-Identifier: MIT
 
+//go:generate gomsgs extract -l=und -m -f=yaml -tag=comment -func=github.com/issue9/localeutil.Phrase,github.com/issue9/localeutil.Error,github.com/issue9/localeutil.StringPhrase ./
+//go:generate gomsgs update -src=./locales/und.yaml -dest=./locales/zh.yaml
+
 // Package watermark 提供一个简单的水印功能
 package watermark
 
 import (
-	"errors"
 	"image"
 	"image/color"
 	"image/draw"
@@ -28,14 +30,6 @@ const (
 	BottomLeft
 	BottomRight
 	Center
-)
-
-var (
-	// ErrUnsupportedWatermarkType 不支持的水印类型
-	ErrUnsupportedWatermarkType = errors.New("不支持的水印类型")
-
-	// ErrWatermarkTooLarge 当水印位置距离右下角的范围小于水印图片时，返回错误。
-	ErrWatermarkTooLarge = errors.New("水印太大")
 )
 
 // 允许做水印的图片类型
@@ -108,7 +102,7 @@ func New(r io.Reader, ext string, padding int, pos Pos) (w *Watermark, err error
 		gifImg, err = gif.DecodeAll(r)
 		img = gifImg.Image[0]
 	default:
-		return nil, ErrUnsupportedWatermarkType
+		return nil, ErrUnsupported()
 	}
 	if err != nil {
 		return nil, err
@@ -161,7 +155,7 @@ func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string) (err error) {
 	case ".png":
 		srcImg, err = png.Decode(src)
 	default:
-		return ErrUnsupportedWatermarkType
+		return ErrUnsupported()
 	}
 	if err != nil {
 		return err
@@ -188,7 +182,7 @@ func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string) (err error) {
 	case ".png":
 		return png.Encode(src, dstImg)
 	default:
-		return ErrUnsupportedWatermarkType
+		return ErrUnsupported()
 	}
 }
 
@@ -303,7 +297,7 @@ func (w *Watermark) checkTooLarge(start image.Point, dst image.Rectangle) error 
 	height := dst.Dy() - start.Y - w.padding
 
 	if width < w.image.Bounds().Dx() || height < w.image.Bounds().Dy() {
-		return ErrWatermarkTooLarge
+		return ErrTooLarge()
 	}
 	return nil
 }

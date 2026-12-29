@@ -1,0 +1,9 @@
+languages:
+- und
+messages:
+- key: unsupported watermark type
+  message:
+    msg: unsupported watermark type
+- key: watermark too large
+  message:
+    msg: watermark too large

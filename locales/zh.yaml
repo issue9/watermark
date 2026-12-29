@@ -1,0 +1,11 @@
+languages:
+- zh-CN
+- zh-Hans
+- cmn-Hans
+messages:
+- key: unsupported watermark type
+  message:
+    msg: 不支持的水印类型
+- key: watermark too large
+  message:
+    msg: 水印尺寸大于目标文件的尺寸
