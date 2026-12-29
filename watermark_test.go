@@ -11,9 +11,10 @@ import (
 	"image/gif"
 	"io"
 	"os"
+	"path/filepath"
 	"testing"
 
-	"github.com/issue9/assert/v5"
+	"github.com/issue9/assert/v6"
 )
 
 // 复制文件到 output 目录下，并重命名。
@@ -33,18 +34,25 @@ func copyBackgroundFile(a *assert.Assertion, dest, src string) {
 
 // 输出各种组合的水印图片。
 // bgExt 表示背景图片的扩展名。
-// water 表示水印图片的扩展名。
-func output(a *assert.Assertion, pos Pos, bgExt, waterExt string) {
-	water := "./testdata/watermark" + waterExt
+// waterExt 表示水印图片的扩展名。
+func output(a *assert.Assertion, pos Pos, bgExt string) {
+	waters := []string{
+		"./testdata/watermark.gif", "./testdata/watermark-a.gif",
+		"./testdata/watermark.jpg",
+		"./testdata/watermark.png",
+	}
 	src := "./testdata/background" + bgExt
-	dest := "./testdata/output/" + waterExt[1:] + bgExt
 
-	copyBackgroundFile(a, dest, src)
+	for _, water := range waters {
+		w, err := NewFromFile(water, 10, pos)
+		a.NotError(err).NotNil(w)
 
-	// 添加水印
-	w, err := NewFromFile(water, 10, pos)
-	a.NotError(err).NotNil(w)
-	a.NotError(w.MarkFile(dest))
+		// dest 同时也要作用于 w.MarkFile，所以后缀名一定要正确
+		dest := "./testdata/output/" + filepath.Base(water) + "--bg" + bgExt
+		copyBackgroundFile(a, dest, src)
+
+		a.NotError(w.MarkFile(dest))
+	}
 }
 
 func TestNewFromFile(t *testing.T) {
@@ -70,17 +78,9 @@ func TestNewFromFile(t *testing.T) {
 func TestWatermark_MarkFile(t *testing.T) {
 	a := assert.New(t, false)
 
-	output(a, TopLeft, ".jpg", ".jpg")
-	output(a, TopRight, ".jpg", ".png")
-	output(a, Center, ".jpg", ".gif")
-
-	output(a, BottomLeft, ".png", ".jpg")
-	output(a, BottomRight, ".png", ".png")
-	output(a, Center, ".png", ".gif")
-
-	output(a, BottomLeft, ".gif", ".jpg")
-	output(a, BottomRight, ".gif", ".png")
-	output(a, Center, ".gif", ".gif")
+	output(a, TopLeft, ".jpg")
+	output(a, BottomLeft, ".png")
+	output(a, BottomLeft, ".gif")
 }
 
 func markAndDecodeGIF(t *testing.T, bg, mark *gif.GIF) *gif.GIF {
