@@ -14,6 +14,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/issue9/assert/v6"
 	"github.com/spf13/pngn"
@@ -286,36 +287,31 @@ func TestWatermark_APNGMarkOnGIF(t *testing.T) {
 	}
 }
 
-func TestWatermark_GIFMarkOnAPNG(t *testing.T) {
+func TestWebP_APNGMarkOnWebP(t *testing.T) {
 	a := assert.New(t, true)
 	black := color.NRGBA{A: 0xff}
 	white := color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
-	transparent := color.NRGBA{}
-	bgFrame := image.NewNRGBA(image.Rect(0, 0, 6, 1))
-	for x, c := range []color.NRGBA{black, white, transparent, black, white, transparent} {
-		bgFrame.SetNRGBA(x, 0, c)
+	bg := &webPTestAnim{
+		frames: []image.Image{
+			solidNRGBA(image.Rect(0, 0, 6, 1), black),
+			solidNRGBA(image.Rect(0, 0, 6, 1), white),
+		},
+		durations: []time.Duration{webPDuration(100), webPDuration(200)},
+		loopCount: 2,
 	}
-	bg := &pngn.PNG{Image: []image.Image{bgFrame, bgFrame, bgFrame}, Delay: []float64{0.1, 0.2, 0.3}, LoopCount: 4}
 
-	red, green := color.RGBA{R: 255, A: 255}, color.RGBA{G: 255, A: 255}
-	blue, yellow := color.RGBA{B: 255, A: 255}, color.RGBA{R: 255, G: 255, A: 255}
-	first := image.NewPaletted(image.Rect(0, 0, 3, 1), color.Palette{red, color.Transparent, green})
-	second := image.NewPaletted(first.Bounds(), color.Palette{blue, color.Transparent, yellow})
-	copy(first.Pix, []uint8{0, 1, 2})
-	copy(second.Pix, first.Pix)
-	mark := &gif.GIF{Image: []*image.Paletted{first, second}, Delay: []int{1, 1}}
+	red := color.NRGBA{R: 0xff, A: 0xff}
+	blue := color.NRGBA{B: 0xff, A: 0xff}
+	first := solidNRGBA(image.Rect(0, 0, 3, 1), black)
+	first.SetNRGBA(0, 0, red)
+	second := solidNRGBA(image.Rect(0, 0, 3, 1), black)
+	second.SetNRGBA(0, 0, blue)
+	mark := &pngn.PNG{Image: []image.Image{first, second}, Delay: []float64{0.1, 0.1}}
 
-	out := markAndDecodeCross(t, bg, ".apng", encodeAPNG, decodeAPNG, mark, ".gif", gif.EncodeAll, TopRight)
-	a.Length(out.Delay, len(bg.Delay))
-	for i := range bg.Delay {
-		a.InDelta(out.Delay[i], bg.Delay[i], 1e-9)
-	}
-	a.Equal(out.LoopCount, bg.LoopCount)
-	a.Equal(len(out.Image), len(bg.Image))
-	for i, frame := range out.Image {
-		want := mark.Image[i%len(mark.Image)]
-		for x, c := range []color.Color{black, white, transparent, want.At(0, 0), white, want.At(2, 0)} {
-			a.Equal(color.NRGBAModel.Convert(frame.At(x, 0)), color.NRGBAModel.Convert(c), "frame %d, x=%d", i, x)
-		}
-	}
+	out := markAndDecodeCross(t, bg, ".webp", encodeWebPTestAnim, decodeWebPTestAnim, mark, ".apng", encodeAPNG, TopRight)
+	a.Equal(out.loopCount, bg.loopCount)
+	a.Equal(out.durations, bg.durations)
+	a.Length(out.frames, len(bg.frames))
+	a.Equal(color.NRGBAModel.Convert(out.frames[0].At(3, 0)), red)
+	a.Equal(color.NRGBAModel.Convert(out.frames[1].At(3, 0)), blue)
 }

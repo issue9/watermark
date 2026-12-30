@@ -5,7 +5,7 @@ watermark
 [![PkgGoDev](https://pkg.go.dev/badge/github.com/issue9/watermark)](https://pkg.go.dev/github.com/issue9/watermark)
 ======
 
-watermark 提供了简单的图片水印处理功能。支持处理 APNG、GIF、PNG 和 JPEG，水印也只支持这些类型的文件。
+watermark 提供了简单的图片水印处理功能。支持处理 APNG、GIF、JPEG、PNG 和 WebP，水印也只支持这些类型的文件。
 
 对于动态水印，若被渲染图片为静态类型，则只取水印的第一帧作为水印内容；
 若被渲染图片也是动图，则按帧依次合并，水印帧数不够的，则循环使用，

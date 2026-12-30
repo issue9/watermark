@@ -9,8 +9,10 @@ import (
 	"image/color"
 	"image/gif"
 	"testing"
+	"time"
 
 	"github.com/issue9/assert/v6"
+	"github.com/spf13/pngn"
 )
 
 func TestWatermark_GIFPalette(t *testing.T) {
@@ -86,5 +88,77 @@ func TestWatermark_GIFFullPalette(t *testing.T) {
 	for x := range 255 {
 		c := color.RGBAModel.Convert(frame.At(x, 0)).(color.RGBA)
 		a.True(c.A == 255 && c.R == c.G && c.G == c.B && int(c.R) >= x-1 && int(c.R) <= x+1)
+	}
+}
+
+func TestWatermark_GIFMarkOnAPNG(t *testing.T) {
+	a := assert.New(t, true)
+	black := color.NRGBA{A: 0xff}
+	white := color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	transparent := color.NRGBA{}
+	bgFrame := image.NewNRGBA(image.Rect(0, 0, 6, 1))
+	for x, c := range []color.NRGBA{black, white, transparent, black, white, transparent} {
+		bgFrame.SetNRGBA(x, 0, c)
+	}
+	bg := &pngn.PNG{Image: []image.Image{bgFrame, bgFrame, bgFrame}, Delay: []float64{0.1, 0.2, 0.3}, LoopCount: 4}
+
+	red, green := color.RGBA{R: 255, A: 255}, color.RGBA{G: 255, A: 255}
+	blue, yellow := color.RGBA{B: 255, A: 255}, color.RGBA{R: 255, G: 255, A: 255}
+	first := image.NewPaletted(image.Rect(0, 0, 3, 1), color.Palette{red, color.Transparent, green})
+	second := image.NewPaletted(first.Bounds(), color.Palette{blue, color.Transparent, yellow})
+	copy(first.Pix, []uint8{0, 1, 2})
+	copy(second.Pix, first.Pix)
+	mark := &gif.GIF{Image: []*image.Paletted{first, second}, Delay: []int{1, 1}}
+
+	out := markAndDecodeCross(t, bg, ".apng", encodeAPNG, decodeAPNG, mark, ".gif", gif.EncodeAll, TopRight)
+	a.Length(out.Delay, len(bg.Delay))
+	for i := range bg.Delay {
+		a.InDelta(out.Delay[i], bg.Delay[i], 1e-9)
+	}
+	a.Equal(out.LoopCount, bg.LoopCount)
+	a.Equal(len(out.Image), len(bg.Image))
+	for i, frame := range out.Image {
+		want := mark.Image[i%len(mark.Image)]
+		for x, c := range []color.Color{black, white, transparent, want.At(0, 0), white, want.At(2, 0)} {
+			a.Equal(color.NRGBAModel.Convert(frame.At(x, 0)), color.NRGBAModel.Convert(c), "frame %d, x=%d", i, x)
+		}
+	}
+}
+
+func TestWebP_GIFMarkOnWebP(t *testing.T) {
+	a := assert.New(t, true)
+	black := color.NRGBA{A: 0xff}
+	white := color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	bg := &webPTestAnim{
+		frames: []image.Image{
+			solidNRGBA(image.Rect(0, 0, 6, 1), black),
+			solidNRGBA(image.Rect(0, 0, 6, 1), white),
+			solidNRGBA(image.Rect(0, 0, 6, 1), black),
+		},
+		durations: []time.Duration{webPDuration(100), webPDuration(200), webPDuration(300)},
+		loopCount: 4,
+	}
+
+	red, green := color.RGBA{R: 255, A: 255}, color.RGBA{G: 255, A: 255}
+	blue, yellow := color.RGBA{B: 255, A: 255}, color.RGBA{R: 255, G: 255, A: 255}
+	first := image.NewPaletted(image.Rect(0, 0, 3, 1), color.Palette{red, color.Transparent, green})
+	second := image.NewPaletted(first.Bounds(), color.Palette{blue, color.Transparent, yellow})
+	copy(first.Pix, []uint8{0, 1, 2})
+	copy(second.Pix, first.Pix)
+	mark := &gif.GIF{Image: []*image.Paletted{first, second}, Delay: []int{1, 1}}
+
+	out := markAndDecodeCross(t, bg, ".webp", encodeWebPTestAnim, decodeWebPTestAnim, mark, ".gif", gif.EncodeAll, TopRight)
+	a.Equal(out.loopCount, bg.loopCount)
+	a.Equal(out.durations, bg.durations)
+	a.Length(out.frames, len(bg.frames))
+	for i, frame := range out.frames {
+		want := mark.Image[i%len(mark.Image)]
+		base := color.NRGBA{A: 0xff}
+		if i == 1 {
+			base = color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+		}
+		for x, c := range []color.Color{base, base, base, want.At(0, 0), base, want.At(2, 0)} {
+			a.Equal(color.NRGBAModel.Convert(frame.At(x, 0)), color.NRGBAModel.Convert(c), "frame %d, x=%d", i, x)
+		}
 	}
 }

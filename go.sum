@@ -1,3 +1,5 @@
+github.com/deepteams/webp v1.2.9 h1:aAPpVeSmkE6hHtH0wOOTzTS0qtJqytL0l8l/MvjTbns=
+github.com/deepteams/webp v1.2.9/go.mod h1:J8Ap+HAixxpKKRN9IpEeSKlfvhsef1v43jKTO7m3f4c=
 github.com/issue9/assert/v6 v6.0.2 h1:35fErUZL3xDOjGx12YrJwnpoICHnisycF8taISWvebU=
 github.com/issue9/assert/v6 v6.0.2/go.mod h1:DQzNg34S8ymyEVzHtPpujoKJBLiyWLUhiWZ5PafcwFc=
 github.com/issue9/localeutil v0.36.1 h1:hfZWuqZ/VO7S4ZszO871eRUcoTeSZ4EGfsdEsXw1GJY=

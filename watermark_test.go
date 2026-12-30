@@ -38,7 +38,7 @@ func output(a *assert.Assertion, pos Pos, bgExt string) {
 		"./testdata/watermark.gif", "./testdata/watermark-a.gif",
 		"./testdata/watermark.jpg",
 		"./testdata/watermark.png",
-		"./testdata/watermark.apng",
+		"./testdata/watermark.apng", "./testdata/watermark.webp",
 	}
 	src := "./testdata/background" + bgExt
 
@@ -81,6 +81,7 @@ func TestWatermark_MarkFile(t *testing.T) {
 	output(a, BottomLeft, ".png")
 	output(a, BottomLeft, ".apng")
 	output(a, BottomLeft, ".gif")
+	output(a, BottomLeft, ".webp")
 }
 
 func TestIsAllowExt(t *testing.T) {
@@ -91,7 +92,9 @@ func TestIsAllowExt(t *testing.T) {
 		True(IsAllowExt(".png")).
 		True(IsAllowExt(".Gif")).
 		True(IsAllowExt(".apng")).
-		True(IsAllowExt(".APNG"))
+		True(IsAllowExt(".APNG")).
+		True(IsAllowExt(".webp")).
+		True(IsAllowExt(".WebP"))
 
 	a.Panic(func() { IsAllowExt("") })
 	a.Panic(func() { IsAllowExt("gif") })

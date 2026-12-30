@@ -35,7 +35,7 @@ const (
 
 // 允许做水印的图片类型
 var allowExts = []string{
-	".apng", ".gif", ".jpg", ".jpeg", ".png",
+	".apng", ".gif", ".jpg", ".jpeg", ".png", ".webp",
 }
 
 // Pos 表示水印的位置
@@ -43,7 +43,7 @@ type Pos int
 
 // Watermark 用于给图片添加水印功能
 //
-// 目前支持 APNG、GIF、JPEG 和 PNG 四种图片格式。
+// 目前支持 APNG、GIF、JPEG、PNG 和 WebP 五种图片格式。
 // 如果水印为动图而目标图片为静态图片，那么将使用动图的第一帧作为水印。
 // 如果两者都是动图，那么两者将逐帧组合，如果水印的帧数多将舍弃多余的，如果水印的帧数少将循环使用。
 type Watermark struct {
@@ -56,6 +56,7 @@ type Watermark struct {
 
 	gifImg  *gif.GIF
 	apngImg *pngn.PNG
+	webpImg []image.Image // 动画 WebP 水印的合成后画布帧
 }
 
 // AllowExts 当前包支持的所有文件类型
@@ -101,6 +102,7 @@ func New(r io.Reader, ext string, padding int, pos Pos) (w *Watermark, err error
 	var img image.Image
 	var gifImg *gif.GIF
 	var apngImg *pngn.PNG
+	var webpImg []image.Image
 	switch strings.ToLower(ext) {
 	case ".jpg", ".jpeg":
 		img, err = jpeg.Decode(r)
@@ -114,6 +116,8 @@ func New(r io.Reader, ext string, padding int, pos Pos) (w *Watermark, err error
 		if err == nil {
 			img = apngImg.Image[0]
 		}
+	case ".webp":
+		img, webpImg, err = readWebPMark(r)
 	default:
 		return nil, ErrUnsupported()
 	}
@@ -125,6 +129,7 @@ func New(r io.Reader, ext string, padding int, pos Pos) (w *Watermark, err error
 		image:   img,
 		gifImg:  gifImg,
 		apngImg: apngImg,
+		webpImg: webpImg,
 		padding: padding,
 		pos:     pos,
 	}, nil
@@ -166,6 +171,8 @@ func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string) (err error) {
 		return w.markGIF(src)
 	case ".apng":
 		return w.markAPNG(src)
+	case ".webp":
+		return w.markWebP(src)
 	case ".jpg", ".jpeg":
 		srcImg, err = jpeg.Decode(src)
 	case ".png":
@@ -209,6 +216,9 @@ func (w *Watermark) markFrame(index int) image.Image {
 	}
 	if w.apngImg != nil {
 		return w.apngImg.Image[index%len(w.apngImg.Image)]
+	}
+	if len(w.webpImg) > 0 {
+		return w.webpImg[index%len(w.webpImg)]
 	}
 	return w.image
 }
