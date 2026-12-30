@@ -22,7 +22,7 @@ func (w *Watermark) markAPNG(src io.ReadWriteSeeker, opt options) (int64, error)
 	if err != nil {
 		return 0, err
 	}
-	bound := first.Bounds() // apng 与不 gif 不同，每一帧都是相同的尺寸。
+	bound := first.Bounds() // apng 与 gif 不同，每一帧都是相同的尺寸。
 	point := w.getPoint(bound.Dx(), bound.Dy(), opt)
 
 	if err = w.checkTooLarge(point, bound, opt); err != nil {

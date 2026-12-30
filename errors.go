@@ -36,7 +36,7 @@ func (err errorUnsupported) LocaleString(p *localeutil.Printer) string {
 
 func (err errorUnsupported) Is(e error) bool { return e == errors.ErrUnsupported }
 
-// ErrUnsupported 返回不支持序列化的错误信息
+// ErrUnsupported 返回不支持的图片类型
 //
 // 此方法也支持验证 [errors.ErrUnsupported]
 //

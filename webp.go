@@ -67,7 +67,7 @@ func (w *Watermark) markAnimatedWebP(src io.ReadWriteSeeker, opt options) (int64
 		return 0, ErrNoFrames()
 	}
 
-	bound := decoded.images[0].Bounds() // webp 与不 gif 不同，每一帧都是相同的尺寸。
+	bound := decoded.images[0].Bounds() // webP 与 gif 不同，每一帧都是相同的尺寸。
 	point := w.getPoint(bound.Dx(), bound.Dy(), opt)
 	if err = w.checkTooLarge(point, bound, opt); err != nil {
 		return 0, err
