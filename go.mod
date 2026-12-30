@@ -1,4 +1,4 @@
-module github.com/issue9/watermark
+module github.com/issue9/watermark/v2
 
 go 1.27.0
 
