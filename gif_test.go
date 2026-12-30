@@ -1,0 +1,112 @@
+// SPDX-FileCopyrightText: 2026 caixw
+//
+// SPDX-License-Identifier: MIT
+
+package watermark
+
+import (
+	"bytes"
+	"image"
+	"image/color"
+	"image/gif"
+	"io"
+	"os"
+	"testing"
+
+	"github.com/issue9/assert/v6"
+)
+
+func markAndDecodeGIF(t *testing.T, bg, mark *gif.GIF) *gif.GIF {
+	t.Helper()
+	a := assert.New(t, true)
+
+	var markBuf bytes.Buffer
+	a.NotError(gif.EncodeAll(&markBuf, mark))
+	w, err := New(&markBuf, ".gif", 0, TopRight)
+	a.NotError(err)
+
+	bgFile, err := os.CreateTemp(t.TempDir(), "*.gif")
+	a.NotError(err)
+	defer bgFile.Close()
+	a.NotError(gif.EncodeAll(bgFile, bg))
+	_, err = bgFile.Seek(0, io.SeekStart)
+	a.NotError(err)
+
+	a.NotError(w.Mark(bgFile, ".gif"))
+	_, err = bgFile.Seek(0, io.SeekStart)
+	a.NotError(err)
+
+	out, err := gif.DecodeAll(bgFile)
+	a.NotError(err)
+	return out
+}
+
+func TestWatermark_GIFPalette(t *testing.T) {
+	a := assert.New(t, true)
+	bg := image.NewPaletted(image.Rect(0, 0, 6, 1), color.Palette{color.Black, color.White, color.Transparent})
+	copy(bg.Pix, []uint8{0, 1, 2, 0, 1, 0})
+	red, green := color.RGBA{R: 255, A: 255}, color.RGBA{G: 255, A: 255}
+	blue, yellow := color.RGBA{B: 255, A: 255}, color.RGBA{R: 255, G: 255, A: 255}
+	first := image.NewPaletted(image.Rect(0, 0, 3, 1), color.Palette{red, color.Transparent, green})
+	second := image.NewPaletted(first.Bounds(), color.Palette{blue, color.Transparent, yellow})
+	copy(first.Pix, []uint8{0, 1, 2})
+	copy(second.Pix, first.Pix)
+
+	src := &gif.GIF{Image: []*image.Paletted{bg, bg, bg}, Delay: []int{1, 2, 3}, LoopCount: 4}
+	mark := &gif.GIF{Image: []*image.Paletted{first, second}, Delay: []int{1, 1}}
+	out := markAndDecodeGIF(t, src, mark)
+	a.Equal(out.Delay, src.Delay).Equal(out.LoopCount, src.LoopCount)
+	a.Equal(len(out.Image), len(src.Image))
+	for i, frame := range out.Image {
+		// 水印帧循环使用，透明处仍显示原图。
+		want := mark.Image[i%len(mark.Image)]
+		for x, c := range []color.Color{color.Black, color.White, color.Transparent, want.At(0, 0), color.White, want.At(2, 0)} {
+			a.Equal(color.RGBAModel.Convert(frame.At(x, 0)), color.RGBAModel.Convert(c), "frame %d, x=%d", i, x)
+		}
+	}
+}
+
+func TestWatermark_GIFPartialFrames(t *testing.T) {
+	a := assert.New(t, true)
+	p := color.Palette{color.Black, color.White}
+	bg := image.NewPaletted(image.Rect(0, 0, 4, 1), p)
+	left := image.NewPaletted(image.Rect(1, 0, 2, 1), p)
+	right := image.NewPaletted(image.Rect(2, 0, 4, 1), p)
+	left.Pix[0], right.Pix[0] = 1, 1
+	red := color.RGBA{R: 255, A: 255}
+	mark := image.NewPaletted(image.Rect(0, 0, 1, 1), color.Palette{red})
+	out := markAndDecodeGIF(t,
+		&gif.GIF{Image: []*image.Paletted{bg, left, right}, Delay: []int{1, 2, 3}},
+		&gif.GIF{Image: []*image.Paletted{mark}, Delay: []int{0}},
+	)
+	a.Equal(out.Image[1].Bounds(), left.Bounds())
+	a.Equal(out.Image[2].Bounds(), right.Bounds())
+	a.Equal(color.RGBAModel.Convert(out.Image[1].At(1, 0)), color.RGBAModel.Convert(color.White))
+	a.Equal(color.RGBAModel.Convert(out.Image[2].At(2, 0)), color.RGBAModel.Convert(color.White))
+	a.Equal(color.RGBAModel.Convert(out.Image[2].At(3, 0)), red)
+}
+
+func TestWatermark_GIFFullPalette(t *testing.T) {
+	a := assert.New(t, true)
+	p := make(color.Palette, 256)
+	bg := image.NewPaletted(image.Rect(0, 0, 257, 1), p)
+	for i := range 255 {
+		p[i] = color.Gray{Y: uint8(i)}
+		bg.Pix[i] = uint8(i)
+	}
+	p[255] = color.Transparent
+	bg.Pix[255] = 255
+	red := color.RGBA{R: 255, A: 255}
+	mark := image.NewPaletted(image.Rect(0, 0, 1, 1), color.Palette{red})
+	out := markAndDecodeGIF(t,
+		&gif.GIF{Image: []*image.Paletted{bg}, Delay: []int{0}},
+		&gif.GIF{Image: []*image.Paletted{mark}, Delay: []int{0}},
+	)
+	frame := out.Image[0]
+	a.Equal(color.RGBAModel.Convert(frame.At(256, 0)), red)
+	a.Equal(color.RGBAModel.Convert(frame.At(255, 0)), color.RGBA{})
+	for x := range 255 {
+		c := color.RGBAModel.Convert(frame.At(x, 0)).(color.RGBA)
+		a.True(c.A == 255 && c.R == c.G && c.G == c.B && int(c.R) >= x-1 && int(c.R) <= x+1)
+	}
+}

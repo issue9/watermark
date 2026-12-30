@@ -2,5 +2,7 @@ github.com/issue9/assert/v6 v6.0.2 h1:35fErUZL3xDOjGx12YrJwnpoICHnisycF8taISWveb
 github.com/issue9/assert/v6 v6.0.2/go.mod h1:DQzNg34S8ymyEVzHtPpujoKJBLiyWLUhiWZ5PafcwFc=
 github.com/issue9/localeutil v0.36.1 h1:hfZWuqZ/VO7S4ZszO871eRUcoTeSZ4EGfsdEsXw1GJY=
 github.com/issue9/localeutil v0.36.1/go.mod h1:AjueDthdWwVnGEzFc2tf/fojHSH2JfxznKB4iLCZJwA=
+github.com/spf13/pngn v0.1.3-spf13.2 h1:af1PZOqxbC05diaOHNvdE/jAwCdfet9NnuKeavAcEKA=
+github.com/spf13/pngn v0.1.3-spf13.2/go.mod h1:tmOg+wwSIIsb5yebD95h/ElI0Oz2dxfidubUQY8jTsY=
 golang.org/x/text v0.45.0 h1:cld7bVBlRl50y3P0xk8sJHwwJGrV9w1Nl2dBJV9SHvs=
 golang.org/x/text v0.45.0/go.mod h1:HyjXI45nxFL2/k49Jgo8aVuS9htpab6JRFtRaNntmaU=

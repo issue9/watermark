@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2016 caixw
+// SPDX-FileCopyrightText: 2026 caixw
 //
 // SPDX-License-Identifier: MIT
 
