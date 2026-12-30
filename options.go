@@ -5,12 +5,17 @@
 package watermark
 
 // Option 用于配置 [Watermark]
-type Option func(*Watermark)
+type Option func(*options)
+
+type options struct {
+	padding int
+	pos     Pos
+}
 
 // WithPadding 设置水印与目标图像边缘之间的留白大小
 func WithPadding(padding int) Option {
-	return func(w *Watermark) {
-		w.padding = padding
+	return func(o *options) {
+		o.padding = padding
 	}
 }
 
@@ -20,7 +25,7 @@ func WithPosition(pos Pos) Option {
 		panic("无效的 pos 值")
 	}
 
-	return func(w *Watermark) {
-		w.pos = pos
+	return func(o *options) {
+		o.pos = pos
 	}
 }

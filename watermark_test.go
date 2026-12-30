@@ -7,6 +7,8 @@ package watermark
 import (
 	"bytes"
 	"image"
+	"image/color"
+	"image/png"
 	"io"
 	"os"
 	"path/filepath"
@@ -86,6 +88,57 @@ func TestNewOptions(t *testing.T) {
 	a.Equal(w.padding, 10).Equal(w.pos, BottomRight)
 }
 
+func TestMarkOptions(t *testing.T) {
+	a := assert.New(t, true)
+
+	mark := image.NewNRGBA(image.Rect(0, 0, 1, 1))
+	mark.SetNRGBA(0, 0, color.NRGBA{R: 0xff, A: 0xff})
+	var markBuf bytes.Buffer
+	a.NotError(png.Encode(&markBuf, mark))
+	w, err := New(&markBuf, ".png")
+	a.NotError(err).NotNil(w)
+
+	newBackground := func() *os.File {
+		f, err := os.CreateTemp(t.TempDir(), "*.png")
+		a.NotError(err)
+		bg := image.NewNRGBA(image.Rect(0, 0, 5, 3))
+		for y := range 3 {
+			for x := range 5 {
+				bg.SetNRGBA(x, y, color.NRGBA{A: 0xff})
+			}
+		}
+		a.NotError(png.Encode(f, bg))
+		_, err = f.Seek(0, io.SeekStart)
+		a.NotError(err)
+		return f
+	}
+
+	f := newBackground()
+	_, err = w.Mark(f, ".png", WithPadding(1), WithPosition(BottomRight))
+	a.NotError(err)
+	_, err = f.Seek(0, io.SeekStart)
+	a.NotError(err)
+	out, err := png.Decode(f)
+	a.NotError(err)
+	a.Equal(color.NRGBAModel.Convert(out.At(3, 1)), color.NRGBA{R: 0xff, A: 0xff})
+	a.Equal(color.NRGBAModel.Convert(out.At(1, 1)), color.NRGBA{A: 0xff})
+	a.NotError(f.Close())
+
+	f = newBackground()
+	path := f.Name()
+	a.NotError(f.Close())
+	a.NotError(w.MarkFile(path, WithPadding(1), WithPosition(TopLeft)))
+	f, err = os.Open(path)
+	a.NotError(err)
+	defer f.Close()
+	out, err = png.Decode(f)
+	a.NotError(err)
+	a.Equal(color.NRGBAModel.Convert(out.At(1, 1)), color.NRGBA{R: 0xff, A: 0xff})
+	a.Equal(color.NRGBAModel.Convert(out.At(3, 1)), color.NRGBA{A: 0xff})
+
+	a.Equal(w.padding, 0).Equal(w.pos, TopLeft)
+}
+
 func TestWatermark_MarkFile(t *testing.T) {
 	a := assert.New(t, false)
 
@@ -117,13 +170,14 @@ func TestWater_checkTooLarge(t *testing.T) {
 
 	w, err := NewFromFile("./testdata/watermark.png", WithPadding(10), WithPosition(BottomRight))
 	a.NotError(err).NotNil(w)
+	opt := options{padding: w.padding, pos: w.pos}
 	dst := image.Rect(0, 0, w.image.Bounds().Dx(), w.image.Bounds().Dy())
-	a.Equal(w.checkTooLarge(image.Point{X: 0, Y: 0}, dst), ErrWatermarkTooLarge)
+	a.Equal(w.checkTooLarge(image.Point{X: 0, Y: 0}, dst, opt), ErrWatermarkTooLarge)
 
 	// padding 为 0 正好 1：1 覆盖
-	w.padding = 0
+	opt.padding = 0
 	dst = image.Rect(0, 0, w.image.Bounds().Dx(), w.image.Bounds().Dy())
-	a.NotError(w.checkTooLarge(image.Point{X: 0, Y: 0}, dst))
+	a.NotError(w.checkTooLarge(image.Point{X: 0, Y: 0}, dst, opt))
 }
 
 // 将水印 mark 并入 bg 写入文件之后再读取并返回

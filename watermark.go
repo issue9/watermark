@@ -94,9 +94,9 @@ func NewFromFS(fsys fs.FS, path string, opts ...Option) (*Watermark, error) {
 // ext 为水印图片的扩展名，会根据扩展名判断图片类型；
 // opts 为水印的配置选项。
 func New(r io.Reader, ext string, opts ...Option) (w *Watermark, err error) {
-	w = &Watermark{pos: TopLeft}
+	cfg := options{pos: TopLeft}
 	for _, opt := range opts {
-		opt(w)
+		opt(&cfg)
 	}
 
 	var img image.Image
@@ -125,10 +125,14 @@ func New(r io.Reader, ext string, opts ...Option) (w *Watermark, err error) {
 		return nil, err
 	}
 
-	w.image = img
-	w.gifImg = gifImg
-	w.apngImg = apngImg
-	w.webpImg = webpImg
+	w = &Watermark{
+		image:   img,
+		gifImg:  gifImg,
+		apngImg: apngImg,
+		webpImg: webpImg,
+		padding: cfg.padding,
+		pos:     cfg.pos,
+	}
 	return w, nil
 }
 
@@ -147,15 +151,15 @@ func IsAllowExt(ext string) bool {
 	return slices.Contains(allowExts, strings.ToLower(ext))
 }
 
-// MarkFile 给指定的文件打上水印
-func (w *Watermark) MarkFile(path string) error {
+// MarkFile 给指定的文件打上水印，opts 会覆盖本次操作的选项。
+func (w *Watermark) MarkFile(path string, opts ...Option) error {
 	file, err := os.OpenFile(path, os.O_RDWR, os.ModePerm)
 	if err != nil {
 		return err
 	}
 	defer file.Close()
 
-	n, err := w.Mark(file, strings.ToLower(filepath.Ext(path)))
+	n, err := w.Mark(file, strings.ToLower(filepath.Ext(path)), opts...)
 	if err != nil {
 		return err
 	}
@@ -167,18 +171,24 @@ func (w *Watermark) MarkFile(path string) error {
 // 由 ext 确定当前图片的类型。
 // 水印图片先编码到缓冲区，再回写到 src 的起始位置；如果新内容比原内容短，
 // src 尾部可能残留旧字节，调用方需根据返回的字节数自行截断。
-func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string) (int64, error) {
+// opts 会覆盖本次操作的选项，不会修改 [Watermark] 本身。
+func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string, opts ...Option) (int64, error) {
+	opt := options{padding: w.padding, pos: w.pos}
+	for _, o := range opts {
+		o(&opt)
+	}
+
 	var srcImg image.Image
 	var err error
 
 	ext = strings.ToLower(ext)
 	switch ext {
 	case ".gif":
-		return w.markGIF(src)
+		return w.markGIF(src, opt)
 	case ".apng":
-		return w.markAPNG(src)
+		return w.markAPNG(src, opt)
 	case ".webp":
-		return w.markWebP(src)
+		return w.markWebP(src, opt)
 	case ".jpg", ".jpeg":
 		srcImg, err = jpeg.Decode(src)
 	case ".png":
@@ -191,9 +201,9 @@ func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string) (int64, error) {
 	}
 
 	bound := srcImg.Bounds()
-	point := w.getPoint(bound.Dx(), bound.Dy())
+	point := w.getPoint(bound.Dx(), bound.Dy(), opt)
 
-	if err = w.checkTooLarge(point, bound); err != nil {
+	if err = w.checkTooLarge(point, bound, opt); err != nil {
 		return 0, err
 	}
 
@@ -237,10 +247,10 @@ func (w *Watermark) markFrame(index int) image.Image {
 	return w.image
 }
 
-func (w *Watermark) checkTooLarge(start image.Point, dst image.Rectangle) error {
+func (w *Watermark) checkTooLarge(start image.Point, dst image.Rectangle, opt options) error {
 	// 允许的最大高宽
-	width := dst.Dx() - start.X - w.padding
-	height := dst.Dy() - start.Y - w.padding
+	width := dst.Dx() - start.X - opt.padding
+	height := dst.Dy() - start.Y - opt.padding
 
 	if width < w.image.Bounds().Dx() || height < w.image.Bounds().Dy() {
 		return ErrTooLarge()
@@ -248,31 +258,31 @@ func (w *Watermark) checkTooLarge(start image.Point, dst image.Rectangle) error 
 	return nil
 }
 
-func (w *Watermark) getPoint(width, height int) image.Point {
+func (w *Watermark) getPoint(width, height int, opt options) image.Point {
 	var point image.Point
 
-	switch w.pos {
+	switch opt.pos {
 	case TopLeft:
-		point = image.Point{X: -w.padding, Y: -w.padding}
+		point = image.Point{X: -opt.padding, Y: -opt.padding}
 	case TopRight:
 		point = image.Point{
-			X: -(width - w.padding - w.image.Bounds().Dx()),
-			Y: -w.padding,
+			X: -(width - opt.padding - w.image.Bounds().Dx()),
+			Y: -opt.padding,
 		}
 	case BottomLeft:
 		point = image.Point{
-			X: -w.padding,
-			Y: -(height - w.padding - w.image.Bounds().Dy()),
+			X: -opt.padding,
+			Y: -(height - opt.padding - w.image.Bounds().Dy()),
 		}
 	case BottomRight:
 		point = image.Point{
-			X: -(width - w.padding - w.image.Bounds().Dx()),
-			Y: -(height - w.padding - w.image.Bounds().Dy()),
+			X: -(width - opt.padding - w.image.Bounds().Dx()),
+			Y: -(height - opt.padding - w.image.Bounds().Dy()),
 		}
 	case Center:
 		point = image.Point{
-			X: -(width - w.padding - w.image.Bounds().Dx()) / 2,
-			Y: -(height - w.padding - w.image.Bounds().Dy()) / 2,
+			X: -(width - opt.padding - w.image.Bounds().Dx()) / 2,
+			Y: -(height - opt.padding - w.image.Bounds().Dy()) / 2,
 		}
 	default:
 		panic("无效的 pos 值")

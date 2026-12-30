@@ -13,15 +13,15 @@ import (
 	"io"
 )
 
-func (w *Watermark) markGIF(src io.ReadWriteSeeker) (int64, error) {
+func (w *Watermark) markGIF(src io.ReadWriteSeeker, opt options) (int64, error) {
 	srcGIF, err := gif.DecodeAll(src)
 	if err != nil {
 		return 0, err
 	}
 	bound := srcGIF.Image[0].Bounds()
-	point := w.getPoint(bound.Dx(), bound.Dy())
+	point := w.getPoint(bound.Dx(), bound.Dy(), opt)
 
-	if err = w.checkTooLarge(point, bound); err != nil {
+	if err = w.checkTooLarge(point, bound, opt); err != nil {
 		return 0, err
 	}
 

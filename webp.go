@@ -25,7 +25,7 @@ type webPAnimation struct {
 	durations []time.Duration
 }
 
-func (w *Watermark) markWebP(src io.ReadWriteSeeker) (int64, error) {
+func (w *Watermark) markWebP(src io.ReadWriteSeeker, opt options) (int64, error) {
 	feat, err := webp.GetFeatures(src)
 	if err != nil {
 		return 0, err
@@ -34,7 +34,7 @@ func (w *Watermark) markWebP(src io.ReadWriteSeeker) (int64, error) {
 		return 0, err
 	}
 	if feat.HasAnimation {
-		return w.markAnimatedWebP(src)
+		return w.markAnimatedWebP(src, opt)
 	}
 
 	srcImg, err := webp.Decode(src)
@@ -42,8 +42,8 @@ func (w *Watermark) markWebP(src io.ReadWriteSeeker) (int64, error) {
 		return 0, err
 	}
 	b := srcImg.Bounds()
-	point := w.getPoint(b.Dx(), b.Dy())
-	if err = w.checkTooLarge(point, b); err != nil {
+	point := w.getPoint(b.Dx(), b.Dy(), opt)
+	if err = w.checkTooLarge(point, b, opt); err != nil {
 		return 0, err
 	}
 
@@ -58,7 +58,7 @@ func (w *Watermark) markWebP(src io.ReadWriteSeeker) (int64, error) {
 	return writeTo(src, &buf)
 }
 
-func (w *Watermark) markAnimatedWebP(src io.ReadWriteSeeker) (int64, error) {
+func (w *Watermark) markAnimatedWebP(src io.ReadWriteSeeker, opt options) (int64, error) {
 	decoded, err := readWebPAnimation(src)
 	if err != nil {
 		return 0, err
@@ -68,8 +68,8 @@ func (w *Watermark) markAnimatedWebP(src io.ReadWriteSeeker) (int64, error) {
 	}
 
 	b := decoded.images[0].Bounds()
-	point := w.getPoint(b.Dx(), b.Dy())
-	if err = w.checkTooLarge(point, b); err != nil {
+	point := w.getPoint(b.Dx(), b.Dy(), opt)
+	if err = w.checkTooLarge(point, b, opt); err != nil {
 		return 0, err
 	}
 
