@@ -63,6 +63,36 @@ func TestWatermark_GIFPartialFrames(t *testing.T) {
 	a.Equal(color.RGBAModel.Convert(out.Image[2].At(3, 0)), red)
 }
 
+func TestWatermark_GIFLogicalCanvas(t *testing.T) {
+	a := assert.New(t, true)
+	palette := color.Palette{color.Black, color.RGBA{R: 0xff, A: 0xff}}
+	first := image.NewPaletted(image.Rect(0, 0, 2, 2), palette)
+	second := image.NewPaletted(image.Rect(5, 2, 8, 4), palette)
+	for i := range second.Pix {
+		second.Pix[i] = 0
+	}
+	bg := &gif.GIF{
+		Image: []*image.Paletted{first, second},
+		Delay: []int{1, 1},
+		Config: image.Config{
+			ColorModel: palette,
+			Width:      8,
+			Height:     4,
+		},
+	}
+
+	markFrame := image.NewPaletted(image.Rect(0, 0, 3, 1), color.Palette{color.RGBA{B: 0xff, A: 0xff}})
+	mark := &gif.GIF{Image: []*image.Paletted{markFrame}, Delay: []int{0}}
+	out := markAndDecodeAnimate(t, bg, mark, ".gif", BottomRight, gif.EncodeAll, gif.DecodeAll)
+
+	a.Equal(out.Config.Width, 8).Equal(out.Config.Height, 4)
+	a.Equal(out.Image[0].Bounds(), first.Bounds())
+	a.Equal(out.Image[1].Bounds(), second.Bounds())
+	for x := 5; x < 8; x++ {
+		a.Equal(color.RGBAModel.Convert(out.Image[1].At(x, 3)), color.RGBAModel.Convert(color.RGBA{B: 0xff, A: 0xff}))
+	}
+}
+
 func TestWatermark_GIFFullPalette(t *testing.T) {
 	a := assert.New(t, true)
 	p := make(color.Palette, 256)

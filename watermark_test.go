@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/png"
 	"io"
 	"os"
@@ -15,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/issue9/assert/v6"
+	"github.com/spf13/pngn"
 )
 
 // 复制文件到 output 目录下，并重命名。
@@ -168,16 +170,88 @@ func TestIsAllowExt(t *testing.T) {
 func TestWater_checkTooLarge(t *testing.T) {
 	a := assert.New(t, false)
 
-	w, err := NewFromFile("./testdata/watermark.png", WithPadding(10), WithPosition(BottomRight))
+	mark := image.NewNRGBA(image.Rect(0, 0, 2, 1))
+	var markBuf bytes.Buffer
+	a.NotError(png.Encode(&markBuf, mark))
+	w, err := New(&markBuf, ".png", WithPadding(10), WithPosition(BottomRight))
 	a.NotError(err).NotNil(w)
-	opt := options{padding: w.padding, pos: w.pos}
 	dst := image.Rect(0, 0, w.image.Bounds().Dx(), w.image.Bounds().Dy())
-	a.Equal(w.checkTooLarge(image.Point{X: 0, Y: 0}, dst, opt), ErrWatermarkTooLarge)
+
+	// 有 padding 时放不下
+	opt := options{padding: w.padding, pos: w.pos}
+	point := w.getPoint(dst.Dx(), dst.Dy(), opt)
+	a.Equal(w.checkTooLarge(point, dst, opt), ErrWatermarkTooLarge)
 
 	// padding 为 0 正好 1：1 覆盖
 	opt.padding = 0
-	dst = image.Rect(0, 0, w.image.Bounds().Dx(), w.image.Bounds().Dy())
-	a.NotError(w.checkTooLarge(image.Point{X: 0, Y: 0}, dst, opt))
+	point = w.getPoint(dst.Dx(), dst.Dy(), opt)
+	a.NotError(w.checkTooLarge(point, dst, opt))
+}
+
+// 回归测试：padding 过大时各位置都应返回 ErrTooLarge，尤其是 TopLeft。
+// 旧实现把 getPoint 返回的负偏移当成正数起点，导致 TopLeft 的 padding 被抵消。
+func TestWater_checkTooLargePadding(t *testing.T) {
+	a := assert.New(t, false)
+
+	mark := image.NewNRGBA(image.Rect(0, 0, 2, 1))
+	var markBuf bytes.Buffer
+	a.NotError(png.Encode(&markBuf, mark))
+
+	dst := image.Rect(0, 0, 5, 5)
+	bg := image.NewNRGBA(dst)
+	bg.SetNRGBA(0, 0, color.NRGBA{R: 0xff, A: 0xff})
+	var bgBuf bytes.Buffer
+	a.NotError(png.Encode(&bgBuf, bg))
+	original := bytes.Clone(bgBuf.Bytes())
+
+	for _, pos := range []Pos{TopLeft, TopRight, BottomLeft, BottomRight, Center} {
+		// padding=4 时剩余宽度 5-4=1 < 水印宽 2，任何位置都放不下
+		w, err := New(bytes.NewReader(markBuf.Bytes()), ".png", WithPadding(4), WithPosition(pos))
+		a.NotError(err)
+		opt := options{padding: w.padding, pos: w.pos}
+		point := w.getPoint(dst.Dx(), dst.Dy(), opt)
+		a.Equal(w.checkTooLarge(point, dst, opt), ErrTooLarge(), "pos=%d", pos)
+
+		// Mark 应返回 ErrTooLarge 且不修改原文件内容
+		f, err := os.CreateTemp(t.TempDir(), "*.png")
+		a.NotError(err)
+		_, err = f.Write(original)
+		a.NotError(err)
+		_, err = f.Seek(0, io.SeekStart)
+		a.NotError(err)
+		_, err = w.Mark(f, ".png")
+		a.Equal(err, ErrTooLarge(), "pos=%d", pos)
+		data, err := os.ReadFile(f.Name())
+		a.NotError(err)
+		a.Equal(data, original, "pos=%d", pos)
+		a.NotError(f.Close())
+
+		// padding=1 时放得下
+		w, err = New(bytes.NewReader(markBuf.Bytes()), ".png", WithPadding(1), WithPosition(pos))
+		a.NotError(err)
+		opt = options{padding: w.padding, pos: w.pos}
+		point = w.getPoint(dst.Dx(), dst.Dy(), opt)
+		a.NotError(w.checkTooLarge(point, dst, opt), "pos=%d", pos)
+	}
+}
+
+// 动图解码结果为空帧时 firstFrame 应返回 ErrNoFrames，markFrame 也不应因零长度取模而 panic。
+func TestFirstFrame(t *testing.T) {
+	a := assert.New(t, true)
+	img := image.NewNRGBA(image.Rect(0, 0, 1, 1))
+
+	_, err := firstFrame([]*image.Paletted(nil))
+	a.Equal(err, ErrNoFrames())
+	_, err = firstFrame([]image.Image(nil))
+	a.Equal(err, ErrNoFrames())
+
+	got, err := firstFrame([]image.Image{img})
+	a.NotError(err).Equal(got, img)
+
+	w := &Watermark{image: img, gifImg: &gif.GIF{}}
+	a.Equal(w.markFrame(0), img)
+	w = &Watermark{image: img, apngImg: &pngn.PNG{}}
+	a.Equal(w.markFrame(3), img)
 }
 
 // 将水印 mark 并入 bg 写入文件之后再读取并返回
@@ -212,4 +286,44 @@ func markAndDecodeAnimate[T any](
 	out, err := decode(bgFile)
 	a.NotError(err)
 	return out
+}
+
+func TestIsBit16(t *testing.T) {
+	a := assert.New(t, true)
+	red := color.NRGBA{R: 0xff, A: 0xff}
+	mark := image.NewNRGBA(image.Rect(0, 0, 1, 1))
+	mark.SetNRGBA(0, 0, red)
+	var markBuf bytes.Buffer
+	a.NotError(png.Encode(&markBuf, mark))
+	w, err := New(&markBuf, ".png", WithPadding(0), WithPosition(TopLeft))
+	a.NotError(err)
+
+	check := func(name string, frame image.Image, wantDepth byte) {
+		t.Run(name, func(t *testing.T) {
+			a := assert.New(t, true)
+			f, err := os.CreateTemp(t.TempDir(), "*.apng")
+			a.NotError(err)
+			defer f.Close()
+			a.NotError(pngn.EncodeAll(f, &pngn.PNG{
+				Image: []image.Image{frame},
+				Delay: []float64{0.1},
+			}))
+			_, err = f.Seek(0, io.SeekStart)
+			a.NotError(err)
+			_, err = w.Mark(f, ".apng")
+			a.NotError(err)
+
+			_, err = f.Seek(0, io.SeekStart)
+			a.NotError(err)
+			var header [25]byte // signature + length + IHDR + bit depth
+			_, err = io.ReadFull(f, header[:])
+			a.NotError(err)
+			a.Equal(header[24], wantDepth)
+		})
+	}
+
+	check("8-bit", image.NewNRGBA(image.Rect(0, 0, 2, 2)), 8)
+	frame16 := image.NewNRGBA64(image.Rect(0, 0, 2, 2))
+	frame16.SetNRGBA64(0, 0, color.NRGBA64{R: 0xffff, A: 0xffff})
+	check("16-bit", frame16, 16)
 }

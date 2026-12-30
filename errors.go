@@ -13,6 +13,7 @@ import (
 var (
 	errUnsupported = errorUnsupported{}
 	errTooLarge    = localeutil.Error("watermark too large")
+	errNoFrames    = localeutil.Error("no frames")
 
 	// ErrUnsupportedWatermarkType 不支持的水印类型
 	//
@@ -44,3 +45,6 @@ func ErrUnsupported() error { return errUnsupported }
 
 // ErrTooLarge 当水印放不下时返回此错误
 func ErrTooLarge() error { return errTooLarge }
+
+// ErrNoFrames 当动图不包含任何帧时返回此错误
+func ErrNoFrames() error { return errNoFrames }

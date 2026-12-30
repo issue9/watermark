@@ -3,6 +3,9 @@ languages:
 - zh-Hans
 - cmn-Hans
 messages:
+- key: no frames
+  message:
+    msg: 图片不包含任何帧
 - key: unsupported watermark type
   message:
     msg: 不支持的水印类型

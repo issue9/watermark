@@ -13,30 +13,23 @@ import (
 	"github.com/spf13/pngn"
 )
 
-// 判断是否需要在编码时保留 16 位精度。
-// 大部分 APNG 为 8 位，强制以 16 位输出会导致部分解码器无法正常打开。
-func isBit16(m image.Image) bool {
-	switch m.(type) {
-	case *image.Gray16, *image.RGBA64, *image.NRGBA64:
-		return true
-	default:
-		return false
-	}
-}
-
 func (w *Watermark) markAPNG(src io.ReadWriteSeeker, opt options) (int64, error) {
 	srcPNG, err := pngn.DecodeAll(src)
 	if err != nil {
 		return 0, err
 	}
-	bound := srcPNG.Image[0].Bounds()
+	first, err := firstFrame(srcPNG.Image)
+	if err != nil {
+		return 0, err
+	}
+	bound := first.Bounds() // apng 与不 gif 不同，每一帧都是相同的尺寸。
 	point := w.getPoint(bound.Dx(), bound.Dy(), opt)
 
 	if err = w.checkTooLarge(point, bound, opt); err != nil {
 		return 0, err
 	}
 
-	bit16 := isBit16(srcPNG.Image[0])
+	bit16 := isBit16(first)
 	for index, img := range srcPNG.Image {
 		b := img.Bounds()
 		var dstImg draw.Image

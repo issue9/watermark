@@ -1,6 +1,9 @@
 languages:
 - und
 messages:
+- key: no frames
+  message:
+    msg: no frames
 - key: unsupported watermark type
   message:
     msg: unsupported watermark type

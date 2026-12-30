@@ -109,14 +109,13 @@ func New(r io.Reader, ext string, opts ...Option) (w *Watermark, err error) {
 		img, err = png.Decode(r)
 	case ".gif":
 		gifImg, err = gif.DecodeAll(r)
-		if err != nil {
-			return nil, err
+		if err == nil {
+			img, err = firstFrame(gifImg.Image)
 		}
-		img = gifImg.Image[0]
 	case ".apng":
 		apngImg, err = pngn.DecodeAll(r)
 		if err == nil {
-			img = apngImg.Image[0]
+			img, err = firstFrame(apngImg.Image)
 		}
 	case ".webp":
 		img, webpImg, err = readWebPMark(r)
@@ -128,12 +127,13 @@ func New(r io.Reader, ext string, opts ...Option) (w *Watermark, err error) {
 	}
 
 	w = &Watermark{
+		padding: cfg.padding,
+		pos:     cfg.pos,
+
 		image:   img,
 		gifImg:  gifImg,
 		apngImg: apngImg,
 		webpImg: webpImg,
-		padding: cfg.padding,
-		pos:     cfg.pos,
 	}
 	return w, nil
 }
@@ -212,7 +212,12 @@ func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string, opts ...Option) (n 
 		return 0, err
 	}
 
-	dstImg := image.NewNRGBA64(srcImg.Bounds())
+	var dstImg draw.Image
+	if isBit16(srcImg) { // 与原图保持相同位深，避免 8 位图片被强制写成 16 位
+		dstImg = image.NewNRGBA64(srcImg.Bounds())
+	} else {
+		dstImg = image.NewNRGBA(srcImg.Bounds())
+	}
 	draw.Draw(dstImg, dstImg.Bounds(), srcImg, image.Point{}, draw.Src)
 	draw.Draw(dstImg, dstImg.Bounds(), w.image, point, draw.Over)
 
@@ -238,12 +243,20 @@ func writeTo(src io.ReadWriteSeeker, buf *bytes.Buffer) (int64, error) {
 	return io.Copy(src, buf)
 }
 
+// 返回动图的第一帧，空帧时返回 [ErrNoFrames]。
+func firstFrame[T image.Image](images []T) (image.Image, error) {
+	if len(images) == 0 {
+		return nil, ErrNoFrames()
+	}
+	return images[0], nil
+}
+
 // 返回第 index 帧的水印图片，帧数不足时循环使用。静态水印始终返回第一帧。
 func (w *Watermark) markFrame(index int) image.Image {
-	if w.gifImg != nil {
+	if w.gifImg != nil && len(w.gifImg.Image) > 0 {
 		return w.gifImg.Image[index%len(w.gifImg.Image)]
 	}
-	if w.apngImg != nil {
+	if w.apngImg != nil && len(w.apngImg.Image) > 0 {
 		return w.apngImg.Image[index%len(w.apngImg.Image)]
 	}
 	if len(w.webpImg) > 0 {
@@ -252,15 +265,25 @@ func (w *Watermark) markFrame(index int) image.Image {
 	return w.image
 }
 
-func (w *Watermark) checkTooLarge(start image.Point, dst image.Rectangle, opt options) error {
-	// 允许的最大高宽
-	width := dst.Dx() - start.X - opt.padding
-	height := dst.Dy() - start.Y - opt.padding
-
-	if width < w.image.Bounds().Dx() || height < w.image.Bounds().Dy() {
+// 检查水印按 point 绘制到 dst 时是否超出 dst 边界
+//
+// point 为 draw.Draw 的 sp 参数，水印左上角落在 dst 中的 (-point.X, -point.Y) 处。
+func (w *Watermark) checkTooLarge(point image.Point, dst image.Rectangle, opt options) error {
+	mark := w.image.Bounds()
+	x, y := -point.X, -point.Y
+	if !fitsWithPadding(x, mark.Dx(), dst.Dx(), opt.padding) ||
+		!fitsWithPadding(y, mark.Dy(), dst.Dy(), opt.padding) {
 		return ErrTooLarge()
 	}
 	return nil
+}
+
+func fitsWithPadding(start, size, extent, padding int) bool {
+	if padding < 0 || padding > extent || size > extent-padding {
+		return false
+	}
+
+	return start >= 0 && start <= extent && size <= extent-start
 }
 
 func (w *Watermark) getPoint(width, height int, opt options) image.Point {
@@ -294,4 +317,16 @@ func (w *Watermark) getPoint(width, height int, opt options) image.Point {
 	}
 
 	return point
+}
+
+// 判断是否需要在编码时保留 16 位精度
+//
+// 大部分图片为 8 位，强制以 16 位输出会导致部分解码器无法正常打开。
+func isBit16(m image.Image) bool {
+	switch m.(type) {
+	case *image.Gray16, *image.RGBA64, *image.NRGBA64:
+		return true
+	default:
+		return false
+	}
 }

@@ -18,7 +18,10 @@ func (w *Watermark) markGIF(src io.ReadWriteSeeker, opt options) (int64, error) 
 	if err != nil {
 		return 0, err
 	}
-	bound := srcGIF.Image[0].Bounds()
+	if _, err = firstFrame(srcGIF.Image); err != nil {
+		return 0, err
+	}
+	bound := image.Rect(0, 0, srcGIF.Config.Width, srcGIF.Config.Height) // gif 要拿画布的尺寸，而不是某一帧的尺寸。
 	point := w.getPoint(bound.Dx(), bound.Dy(), opt)
 
 	if err = w.checkTooLarge(point, bound, opt); err != nil {

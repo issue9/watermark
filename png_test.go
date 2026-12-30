@@ -194,7 +194,8 @@ func TestAPNG_Errors(t *testing.T) {
 	a.Error(err)
 }
 
-func TestIsBit16(t *testing.T) {
+// 静态 PNG 输出应与原图保持相同位深，避免 8 位图片被强制写成 16 位。
+func TestMark_PNGBitDepth(t *testing.T) {
 	a := assert.New(t, true)
 	red := color.NRGBA{R: 0xff, A: 0xff}
 	mark := image.NewNRGBA(image.Rect(0, 0, 1, 1))
@@ -204,19 +205,15 @@ func TestIsBit16(t *testing.T) {
 	w, err := New(&markBuf, ".png", WithPadding(0), WithPosition(TopLeft))
 	a.NotError(err)
 
-	check := func(name string, frame image.Image, wantDepth byte) {
+	check := func(name string, bg image.Image, wantDepth byte) {
 		t.Run(name, func(t *testing.T) {
 			a := assert.New(t, true)
-			f, err := os.CreateTemp(t.TempDir(), "*.apng")
+			f, err := os.CreateTemp(t.TempDir(), "*.png")
 			a.NotError(err)
 			defer f.Close()
-			a.NotError(pngn.EncodeAll(f, &pngn.PNG{
-				Image: []image.Image{frame},
-				Delay: []float64{0.1},
-			}))
-			_, err = f.Seek(0, io.SeekStart)
-			a.NotError(err)
-			_, err = w.Mark(f, ".apng")
+			a.NotError(png.Encode(f, bg))
+
+			_, err = w.Mark(f, ".png")
 			a.NotError(err)
 
 			_, err = f.Seek(0, io.SeekStart)
@@ -225,13 +222,19 @@ func TestIsBit16(t *testing.T) {
 			_, err = io.ReadFull(f, header[:])
 			a.NotError(err)
 			a.Equal(header[24], wantDepth)
+
+			_, err = f.Seek(0, io.SeekStart)
+			a.NotError(err)
+			out, err := png.Decode(f)
+			a.NotError(err)
+			a.Equal(color.NRGBAModel.Convert(out.At(0, 0)), red)
 		})
 	}
 
 	check("8-bit", image.NewNRGBA(image.Rect(0, 0, 2, 2)), 8)
-	frame16 := image.NewNRGBA64(image.Rect(0, 0, 2, 2))
-	frame16.SetNRGBA64(0, 0, color.NRGBA64{R: 0xffff, A: 0xffff})
-	check("16-bit", frame16, 16)
+	bg16 := image.NewNRGBA64(image.Rect(0, 0, 2, 2))
+	bg16.SetNRGBA64(0, 0, color.NRGBA64{R: 0xffff, A: 0xffff})
+	check("16-bit", bg16, 16)
 }
 
 // 将 mark 水印并入 bg 写入文件之后再读取并返回，两者格式可以不同。
