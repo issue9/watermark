@@ -25,13 +25,13 @@ type webPAnimation struct {
 	durations []time.Duration
 }
 
-func (w *Watermark) markWebP(src io.ReadWriteSeeker) error {
+func (w *Watermark) markWebP(src io.ReadWriteSeeker) (int64, error) {
 	feat, err := webp.GetFeatures(src)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if _, err = src.Seek(0, io.SeekStart); err != nil {
-		return err
+		return 0, err
 	}
 	if feat.HasAnimation {
 		return w.markAnimatedWebP(src)
@@ -39,12 +39,12 @@ func (w *Watermark) markWebP(src io.ReadWriteSeeker) error {
 
 	srcImg, err := webp.Decode(src)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	b := srcImg.Bounds()
 	point := w.getPoint(b.Dx(), b.Dy())
 	if err = w.checkTooLarge(point, b); err != nil {
-		return err
+		return 0, err
 	}
 
 	dstImg := image.NewNRGBA(b)
@@ -53,24 +53,24 @@ func (w *Watermark) markWebP(src io.ReadWriteSeeker) error {
 
 	var buf bytes.Buffer
 	if err = webp.Encode(&buf, dstImg, webpEncoderOptions); err != nil {
-		return err
+		return 0, err
 	}
-	return writeWebP(src, buf.Bytes())
+	return writeTo(src, &buf)
 }
 
-func (w *Watermark) markAnimatedWebP(src io.ReadWriteSeeker) error {
+func (w *Watermark) markAnimatedWebP(src io.ReadWriteSeeker) (int64, error) {
 	decoded, err := readWebPAnimation(src)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if len(decoded.images) == 0 {
-		return webp.ErrNoFrames
+		return 0, webp.ErrNoFrames
 	}
 
 	b := decoded.images[0].Bounds()
 	point := w.getPoint(b.Dx(), b.Dy())
 	if err = w.checkTooLarge(point, b); err != nil {
-		return err
+		return 0, err
 	}
 
 	for index, img := range decoded.images {
@@ -85,17 +85,17 @@ func (w *Watermark) markAnimatedWebP(src io.ReadWriteSeeker) error {
 		Quality:         int(webpEncoderOptions.Quality),
 	})
 	if enc == nil {
-		return ErrUnsupported()
+		return 0, ErrUnsupported()
 	}
 	for index, img := range decoded.images {
 		if err = enc.AddFrame(img, decoded.durations[index]); err != nil {
-			return err
+			return 0, err
 		}
 	}
 	if err = enc.Close(); err != nil {
-		return err
+		return 0, err
 	}
-	return writeWebP(src, buf.Bytes())
+	return writeTo(src, &buf)
 }
 
 // 读取 WebP 水印
@@ -155,13 +155,4 @@ func readWebPAnimation(r io.Reader) (*webPAnimation, error) {
 		decoded.durations = append(decoded.durations, duration)
 	}
 	return decoded, nil
-}
-
-// 将编码结果写回 src，并截断可能残留的旧字节。
-func writeWebP(src io.ReadWriteSeeker, data []byte) error {
-	if _, err := src.Seek(0, io.SeekStart); err != nil {
-		return err
-	}
-	_, err := src.Write(data)
-	return err
 }

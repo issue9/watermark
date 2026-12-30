@@ -9,6 +9,7 @@
 package watermark
 
 import (
+	"bytes"
 	"image"
 	"image/draw"
 	"image/gif"
@@ -56,7 +57,7 @@ type Watermark struct {
 
 	gifImg  *gif.GIF
 	apngImg *pngn.PNG
-	webpImg []image.Image // 动画 WebP 水印的合成后画布帧
+	webpImg []image.Image
 }
 
 // AllowExts 当前包支持的所有文件类型
@@ -158,12 +159,21 @@ func (w *Watermark) MarkFile(path string) error {
 	}
 	defer file.Close()
 
-	return w.Mark(file, strings.ToLower(filepath.Ext(path)))
+	n, err := w.Mark(file, strings.ToLower(filepath.Ext(path)))
+	if err != nil {
+		return err
+	}
+	return file.Truncate(n)
 }
 
-// Mark 将水印写入 src 中，由 ext 确定当前图片的类型。
-func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string) (err error) {
+// Mark 将水印写入 src 中并返回写入的字节数
+//
+// 由 ext 确定当前图片的类型。
+// 水印图片先编码到缓冲区，再回写到 src 的起始位置；如果新内容比原内容短，
+// src 尾部可能残留旧字节，调用方需根据返回的字节数自行截断。
+func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string) (int64, error) {
 	var srcImg image.Image
+	var err error
 
 	ext = strings.ToLower(ext)
 	switch ext {
@@ -178,35 +188,43 @@ func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string) (err error) {
 	case ".png":
 		srcImg, err = png.Decode(src)
 	default:
-		return ErrUnsupported()
+		return 0, ErrUnsupported()
 	}
 	if err != nil {
-		return err
+		return 0, err
 	}
 
 	bound := srcImg.Bounds()
 	point := w.getPoint(bound.Dx(), bound.Dy())
 
 	if err = w.checkTooLarge(point, bound); err != nil {
-		return err
+		return 0, err
 	}
 
 	dstImg := image.NewNRGBA64(srcImg.Bounds())
 	draw.Draw(dstImg, dstImg.Bounds(), srcImg, image.Point{}, draw.Src)
 	draw.Draw(dstImg, dstImg.Bounds(), w.image, point, draw.Over)
 
-	if _, err = src.Seek(0, 0); err != nil {
-		return err
-	}
-
+	var buf bytes.Buffer
 	switch ext {
 	case ".jpg", ".jpeg":
-		return jpeg.Encode(src, dstImg, nil)
+		err = jpeg.Encode(&buf, dstImg, nil)
 	case ".png":
-		return png.Encode(src, dstImg)
-	default:
-		return ErrUnsupported()
+		err = png.Encode(&buf, dstImg)
 	}
+	if err != nil {
+		return 0, err
+	}
+
+	return writeTo(src, &buf)
+}
+
+// 将 data 从 src 起始位置写回，返回写入的字节数。
+func writeTo(src io.ReadWriteSeeker, buf *bytes.Buffer) (int64, error) {
+	if _, err := src.Seek(0, io.SeekStart); err != nil {
+		return 0, err
+	}
+	return io.Copy(src, buf)
 }
 
 // 返回第 index 帧的水印图片，帧数不足时循环使用。静态水印始终返回第一帧。

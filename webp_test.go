@@ -275,7 +275,8 @@ func TestWebP_Errors(t *testing.T) {
 	a.NotError(encodeWebP(f, bg))
 	_, err = f.Seek(0, io.SeekStart)
 	a.NotError(err)
-	a.Equal(w.Mark(f, ".webp"), ErrTooLarge())
+	_, err = w.Mark(f, ".webp")
+	a.Equal(err, ErrTooLarge())
 
 	// 损坏的 WebP 背景
 	bad, err := os.CreateTemp(t.TempDir(), "*.webp")
@@ -285,7 +286,8 @@ func TestWebP_Errors(t *testing.T) {
 	a.NotError(err)
 	_, err = bad.Seek(0, io.SeekStart)
 	a.NotError(err)
-	a.Error(w.Mark(bad, ".webp"))
+	_, err = w.Mark(bad, ".webp")
+	a.Error(err)
 }
 
 func TestWebP_MarkFile(t *testing.T) {

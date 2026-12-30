@@ -5,6 +5,7 @@
 package watermark
 
 import (
+	"bytes"
 	"image"
 	"image/draw"
 	"io"
@@ -23,16 +24,16 @@ func isBit16(m image.Image) bool {
 	}
 }
 
-func (w *Watermark) markAPNG(src io.ReadWriteSeeker) error {
+func (w *Watermark) markAPNG(src io.ReadWriteSeeker) (int64, error) {
 	srcPNG, err := pngn.DecodeAll(src)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	bound := srcPNG.Image[0].Bounds()
 	point := w.getPoint(bound.Dx(), bound.Dy())
 
 	if err = w.checkTooLarge(point, bound); err != nil {
-		return err
+		return 0, err
 	}
 
 	bit16 := isBit16(srcPNG.Image[0])
@@ -49,8 +50,9 @@ func (w *Watermark) markAPNG(src io.ReadWriteSeeker) error {
 		srcPNG.Image[index] = dstImg
 	}
 
-	if _, err = src.Seek(0, io.SeekStart); err != nil {
-		return err
+	var buf bytes.Buffer
+	if err = pngn.EncodeAll(&buf, srcPNG); err != nil {
+		return 0, err
 	}
-	return pngn.EncodeAll(src, srcPNG)
+	return writeTo(src, &buf)
 }

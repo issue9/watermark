@@ -138,7 +138,8 @@ func markAndDecodeAnimate[T any](
 	_, err = bgFile.Seek(0, io.SeekStart)
 	a.NotError(err)
 
-	a.NotError(w.Mark(bgFile, ext))
+	_, err = w.Mark(bgFile, ext)
+	a.NotError(err)
 	_, err = bgFile.Seek(0, io.SeekStart)
 	a.NotError(err)
 

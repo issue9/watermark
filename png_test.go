@@ -98,7 +98,8 @@ func TestWatermark_APNGStaticMark(t *testing.T) {
 	a.NotError(pngn.EncodeAll(f, bg))
 	_, err = f.Seek(0, io.SeekStart)
 	a.NotError(err)
-	a.NotError(w.Mark(f, ".apng"))
+	_, err = w.Mark(f, ".apng")
+	a.NotError(err)
 	_, err = f.Seek(0, io.SeekStart)
 	a.NotError(err)
 	out, err := pngn.DecodeAll(f)
@@ -141,7 +142,8 @@ func TestWatermark_APNGMarkOnPNG(t *testing.T) {
 	a.NotError(png.Encode(f, bg))
 	_, err = f.Seek(0, io.SeekStart)
 	a.NotError(err)
-	a.NotError(w.Mark(f, ".png"))
+	_, err = w.Mark(f, ".png")
+	a.NotError(err)
 
 	_, err = f.Seek(0, io.SeekStart)
 	a.NotError(err)
@@ -177,7 +179,8 @@ func TestAPNG_Errors(t *testing.T) {
 	a.NotError(pngn.EncodeAll(f, &pngn.PNG{Image: []image.Image{bg}, Delay: []float64{0}}))
 	_, err = f.Seek(0, io.SeekStart)
 	a.NotError(err)
-	a.Equal(w.Mark(f, ".apng"), ErrTooLarge())
+	_, err = w.Mark(f, ".apng")
+	a.Equal(err, ErrTooLarge())
 
 	// 非法的 APNG 背景
 	bad, err := os.CreateTemp(t.TempDir(), "*.apng")
@@ -187,7 +190,8 @@ func TestAPNG_Errors(t *testing.T) {
 	a.NotError(err)
 	_, err = bad.Seek(0, io.SeekStart)
 	a.NotError(err)
-	a.Error(w.Mark(bad, ".apng"))
+	_, err = w.Mark(bad, ".apng")
+	a.Error(err)
 }
 
 func TestIsBit16(t *testing.T) {
@@ -212,7 +216,8 @@ func TestIsBit16(t *testing.T) {
 			}))
 			_, err = f.Seek(0, io.SeekStart)
 			a.NotError(err)
-			a.NotError(w.Mark(f, ".apng"))
+			_, err = w.Mark(f, ".apng")
+			a.NotError(err)
 
 			_, err = f.Seek(0, io.SeekStart)
 			a.NotError(err)
@@ -250,7 +255,8 @@ func markAndDecodeCross[T, M any](
 	a.NotError(encodeBg(bgFile, bg))
 	_, err = bgFile.Seek(0, io.SeekStart)
 	a.NotError(err)
-	a.NotError(w.Mark(bgFile, bgExt))
+	_, err = w.Mark(bgFile, bgExt)
+	a.NotError(err)
 	_, err = bgFile.Seek(0, io.SeekStart)
 	a.NotError(err)
 

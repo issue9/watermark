@@ -5,6 +5,7 @@
 package watermark
 
 import (
+	"bytes"
 	"image"
 	"image/color"
 	"image/draw"
@@ -12,16 +13,16 @@ import (
 	"io"
 )
 
-func (w *Watermark) markGIF(src io.ReadWriteSeeker) error {
+func (w *Watermark) markGIF(src io.ReadWriteSeeker) (int64, error) {
 	srcGIF, err := gif.DecodeAll(src)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	bound := srcGIF.Image[0].Bounds()
 	point := w.getPoint(bound.Dx(), bound.Dy())
 
 	if err = w.checkTooLarge(point, bound); err != nil {
-		return err
+		return 0, err
 	}
 
 	// 水印为动图时按帧循环使用，静态水印每帧相同。
@@ -29,10 +30,11 @@ func (w *Watermark) markGIF(src io.ReadWriteSeeker) error {
 		mergeGIFFrame(img, w.markFrame(index), point)
 	}
 
-	if _, err = src.Seek(0, io.SeekStart); err != nil {
-		return err
+	var buf bytes.Buffer
+	if err = gif.EncodeAll(&buf, srcGIF); err != nil {
+		return 0, err
 	}
-	return gif.EncodeAll(src, srcGIF)
+	return writeTo(src, &buf)
 }
 
 // 直接在背景帧上绘制会丢失原调色板中没有的水印颜色。
