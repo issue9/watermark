@@ -5,41 +5,13 @@
 package watermark
 
 import (
-	"bytes"
 	"image"
 	"image/color"
 	"image/gif"
-	"io"
-	"os"
 	"testing"
 
 	"github.com/issue9/assert/v6"
 )
-
-func markAndDecodeGIF(t *testing.T, bg, mark *gif.GIF) *gif.GIF {
-	t.Helper()
-	a := assert.New(t, true)
-
-	var markBuf bytes.Buffer
-	a.NotError(gif.EncodeAll(&markBuf, mark))
-	w, err := New(&markBuf, ".gif", 0, TopRight)
-	a.NotError(err)
-
-	bgFile, err := os.CreateTemp(t.TempDir(), "*.gif")
-	a.NotError(err)
-	defer bgFile.Close()
-	a.NotError(gif.EncodeAll(bgFile, bg))
-	_, err = bgFile.Seek(0, io.SeekStart)
-	a.NotError(err)
-
-	a.NotError(w.Mark(bgFile, ".gif"))
-	_, err = bgFile.Seek(0, io.SeekStart)
-	a.NotError(err)
-
-	out, err := gif.DecodeAll(bgFile)
-	a.NotError(err)
-	return out
-}
 
 func TestWatermark_GIFPalette(t *testing.T) {
 	a := assert.New(t, true)
@@ -54,7 +26,7 @@ func TestWatermark_GIFPalette(t *testing.T) {
 
 	src := &gif.GIF{Image: []*image.Paletted{bg, bg, bg}, Delay: []int{1, 2, 3}, LoopCount: 4}
 	mark := &gif.GIF{Image: []*image.Paletted{first, second}, Delay: []int{1, 1}}
-	out := markAndDecodeGIF(t, src, mark)
+	out := markAndDecodeAnimate(t, src, mark, ".gif", TopRight, gif.EncodeAll, gif.DecodeAll)
 	a.Equal(out.Delay, src.Delay).Equal(out.LoopCount, src.LoopCount)
 	a.Equal(len(out.Image), len(src.Image))
 	for i, frame := range out.Image {
@@ -75,9 +47,12 @@ func TestWatermark_GIFPartialFrames(t *testing.T) {
 	left.Pix[0], right.Pix[0] = 1, 1
 	red := color.RGBA{R: 255, A: 255}
 	mark := image.NewPaletted(image.Rect(0, 0, 1, 1), color.Palette{red})
-	out := markAndDecodeGIF(t,
+	out := markAndDecodeAnimate(t,
 		&gif.GIF{Image: []*image.Paletted{bg, left, right}, Delay: []int{1, 2, 3}},
 		&gif.GIF{Image: []*image.Paletted{mark}, Delay: []int{0}},
+		".gif",
+		TopRight,
+		gif.EncodeAll, gif.DecodeAll,
 	)
 	a.Equal(out.Image[1].Bounds(), left.Bounds())
 	a.Equal(out.Image[2].Bounds(), right.Bounds())
@@ -98,9 +73,13 @@ func TestWatermark_GIFFullPalette(t *testing.T) {
 	bg.Pix[255] = 255
 	red := color.RGBA{R: 255, A: 255}
 	mark := image.NewPaletted(image.Rect(0, 0, 1, 1), color.Palette{red})
-	out := markAndDecodeGIF(t,
+	out := markAndDecodeAnimate(t,
 		&gif.GIF{Image: []*image.Paletted{bg}, Delay: []int{0}},
 		&gif.GIF{Image: []*image.Paletted{mark}, Delay: []int{0}},
+		".gif",
+		TopRight,
+		gif.EncodeAll,
+		gif.DecodeAll,
 	)
 	frame := out.Image[0]
 	a.Equal(color.RGBAModel.Convert(frame.At(256, 0)), red)

@@ -18,27 +18,35 @@ import (
 	"github.com/spf13/pngn"
 )
 
-func markAndDecodeAPNG(t *testing.T, bg, mark *pngn.PNG, pos Pos) *pngn.PNG {
+// 将水印 mark 并入 bg 写入文件之后再读取并返回
+func markAndDecodeAnimate[T any](
+	t *testing.T,
+	bg, mark T,
+	ext string,
+	pos Pos,
+	encode func(io.Writer, T) error,
+	decode func(io.Reader) (T, error),
+) T {
 	t.Helper()
 	a := assert.New(t, true)
 
 	var markBuf bytes.Buffer
-	a.NotError(pngn.EncodeAll(&markBuf, mark))
-	w, err := New(&markBuf, ".apng", 0, pos)
+	a.NotError(encode(&markBuf, mark))
+	w, err := New(&markBuf, ext, 0, pos)
 	a.NotError(err).NotNil(w)
 
-	bgFile, err := os.CreateTemp(t.TempDir(), "*.apng")
+	bgFile, err := os.CreateTemp(t.TempDir(), "*"+ext)
 	a.NotError(err)
 	defer bgFile.Close()
-	a.NotError(pngn.EncodeAll(bgFile, bg))
+	a.NotError(encode(bgFile, bg))
 	_, err = bgFile.Seek(0, io.SeekStart)
 	a.NotError(err)
 
-	a.NotError(w.Mark(bgFile, ".apng"))
+	a.NotError(w.Mark(bgFile, ext))
 	_, err = bgFile.Seek(0, io.SeekStart)
 	a.NotError(err)
 
-	out, err := pngn.DecodeAll(bgFile)
+	out, err := decode(bgFile)
 	a.NotError(err)
 	return out
 }
@@ -70,13 +78,20 @@ func TestWatermark_APNGFrames(t *testing.T) {
 	second.SetNRGBA(2, 0, yellow)
 	mark := &pngn.PNG{Image: []image.Image{first, second}, Delay: []float64{0.1, 0.1}}
 
-	out := markAndDecodeAPNG(t, bg, mark, TopRight)
+	out := markAndDecodeAnimate(t,
+		bg, mark,
+		".apng",
+		TopRight,
+		func(w io.Writer, p *pngn.PNG) error { return pngn.EncodeAll(w, p) },
+		func(r io.Reader) (*pngn.PNG, error) { return pngn.DecodeAll(r) },
+	)
 	a.Length(out.Delay, len(bg.Delay))
 	for i := range bg.Delay {
 		a.InDelta(out.Delay[i], bg.Delay[i], 1e-9)
 	}
 	a.Equal(out.LoopCount, bg.LoopCount)
 	a.Equal(len(out.Image), len(bg.Image))
+
 	for i, frame := range out.Image {
 		// 水印帧循环使用，透明处仍显示原图。
 		want := mark.Image[i%len(mark.Image)]
