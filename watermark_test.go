@@ -5,6 +5,7 @@
 package watermark
 
 import (
+	"bytes"
 	"image"
 	"io"
 	"os"
@@ -108,4 +109,37 @@ func TestWater_checkTooLarge(t *testing.T) {
 	w.padding = 0
 	dst = image.Rect(0, 0, w.image.Bounds().Dx(), w.image.Bounds().Dy())
 	a.NotError(w.checkTooLarge(image.Point{X: 0, Y: 0}, dst))
+}
+
+// 将水印 mark 并入 bg 写入文件之后再读取并返回
+func markAndDecodeAnimate[T any](
+	t *testing.T,
+	bg, mark T,
+	ext string,
+	pos Pos,
+	encode func(io.Writer, T) error,
+	decode func(io.Reader) (T, error),
+) T {
+	t.Helper()
+	a := assert.New(t, true)
+
+	var markBuf bytes.Buffer
+	a.NotError(encode(&markBuf, mark))
+	w, err := New(&markBuf, ext, 0, pos)
+	a.NotError(err).NotNil(w)
+
+	bgFile, err := os.CreateTemp(t.TempDir(), "*"+ext)
+	a.NotError(err)
+	defer bgFile.Close()
+	a.NotError(encode(bgFile, bg))
+	_, err = bgFile.Seek(0, io.SeekStart)
+	a.NotError(err)
+
+	a.NotError(w.Mark(bgFile, ext))
+	_, err = bgFile.Seek(0, io.SeekStart)
+	a.NotError(err)
+
+	out, err := decode(bgFile)
+	a.NotError(err)
+	return out
 }

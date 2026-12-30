@@ -24,17 +24,9 @@ func (w *Watermark) markGIF(src io.ReadWriteSeeker) error {
 		return err
 	}
 
-	if w.gifImg == nil {
-		for index, img := range srcGIF.Image {
-			dstImg := image.NewPaletted(img.Bounds(), img.Palette)
-			draw.Draw(dstImg, dstImg.Bounds(), img, image.Point{}, draw.Src)
-			draw.Draw(dstImg, dstImg.Bounds(), w.image, point, draw.Over)
-			srcGIF.Image[index] = dstImg
-		}
-	} else { // 水印也是 GIF，按帧循环使用
-		for index, img := range srcGIF.Image {
-			mergeGIFFrame(img, w.gifImg.Image[index%len(w.gifImg.Image)], point)
-		}
+	// 水印为动图时按帧循环使用，静态水印每帧相同。
+	for index, img := range srcGIF.Image {
+		mergeGIFFrame(img, w.markFrame(index), point)
 	}
 
 	if _, err = src.Seek(0, io.SeekStart); err != nil {
@@ -45,7 +37,7 @@ func (w *Watermark) markGIF(src io.ReadWriteSeeker) error {
 
 // 直接在背景帧上绘制会丢失原调色板中没有的水印颜色。
 // 先合成，再用实际可见的颜色为每一帧建立独立的调色板。
-func mergeGIFFrame(dst, mark *image.Paletted, point image.Point) {
+func mergeGIFFrame(dst *image.Paletted, mark image.Image, point image.Point) {
 	b := dst.Bounds()
 	if !b.Overlaps(mark.Bounds().Sub(point)) {
 		return
@@ -54,7 +46,7 @@ func mergeGIFFrame(dst, mark *image.Paletted, point image.Point) {
 	draw.Draw(frame, b, dst, b.Min, draw.Src)
 	draw.Draw(frame, b, mark, b.Min.Add(point), draw.Over)
 
-	// GIF 只有完全透明和完全不透明两种情况，合成后最多有 512 种颜色。
+	// 合成后可能超过 GIF 的 256 色限制，由 gifPalette 负责压缩调色板。
 	indices := make(map[color.RGBA]uint8)
 	var colors []color.RGBA
 	for y := b.Min.Y; y < b.Max.Y; y++ {

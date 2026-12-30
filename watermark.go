@@ -44,13 +44,18 @@ type Pos int
 // Watermark 用于给图片添加水印功能
 //
 // 目前支持 APNG、GIF、JPEG 和 PNG 四种图片格式。
-// APNG 和 GIF 水印在同类动图上按帧循环使用，在其它图片上只取第一帧；PNG 支持透明背景。
+// 如果水印为动图而目标图片为静态图片，那么将使用动图的第一帧作为水印。
+// 如果两者都是动图，那么两者将逐帧组合，如果水印的帧数多将舍弃多余的，如果水印的帧数少将循环使用。
 type Watermark struct {
-	image   image.Image // 水印图片
-	gifImg  *gif.GIF    // 如果是 GIF 图片，image 保存第一帧的图片， gifImg 保存全部内容
-	apngImg *pngn.PNG   // 如果是 APNG 图片，image 保存第一帧的图片，apngImg 保存全部内容
-	padding int         // 水印留的边白
-	pos     Pos         // 水印的位置
+	padding int // 水印留的边白
+	pos     Pos // 水印的位置
+
+	image image.Image // 水印图片，如果是动图，则只保存第一帧。
+
+	// 以下为各类动图水印的实例，同一实例中只有一个字段不为 nil
+
+	gifImg  *gif.GIF
+	apngImg *pngn.PNG
 }
 
 // AllowExts 当前包支持的所有文件类型
@@ -158,9 +163,9 @@ func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string) (err error) {
 	ext = strings.ToLower(ext)
 	switch ext {
 	case ".gif":
-		return w.markGIF(src) // GIF 另外单独处理
+		return w.markGIF(src)
 	case ".apng":
-		return w.markAPNG(src) // APNG 另外单独处理
+		return w.markAPNG(src)
 	case ".jpg", ".jpeg":
 		srcImg, err = jpeg.Decode(src)
 	case ".png":
@@ -195,6 +200,17 @@ func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string) (err error) {
 	default:
 		return ErrUnsupported()
 	}
+}
+
+// 返回第 index 帧的水印图片，帧数不足时循环使用。静态水印始终返回第一帧。
+func (w *Watermark) markFrame(index int) image.Image {
+	if w.gifImg != nil {
+		return w.gifImg.Image[index%len(w.gifImg.Image)]
+	}
+	if w.apngImg != nil {
+		return w.apngImg.Image[index%len(w.apngImg.Image)]
+	}
+	return w.image
 }
 
 func (w *Watermark) checkTooLarge(start image.Point, dst image.Rectangle) error {

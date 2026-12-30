@@ -29,8 +29,8 @@ func TestWatermark_GIFPalette(t *testing.T) {
 	out := markAndDecodeAnimate(t, src, mark, ".gif", TopRight, gif.EncodeAll, gif.DecodeAll)
 	a.Equal(out.Delay, src.Delay).Equal(out.LoopCount, src.LoopCount)
 	a.Equal(len(out.Image), len(src.Image))
-	for i, frame := range out.Image {
-		// 水印帧循环使用，透明处仍显示原图。
+
+	for i, frame := range out.Image { // 水印帧循环使用，透明处仍显示原图。
 		want := mark.Image[i%len(mark.Image)]
 		for x, c := range []color.Color{color.Black, color.White, color.Transparent, want.At(0, 0), color.White, want.At(2, 0)} {
 			a.Equal(color.RGBAModel.Convert(frame.At(x, 0)), color.RGBAModel.Convert(c), "frame %d, x=%d", i, x)
@@ -78,8 +78,7 @@ func TestWatermark_GIFFullPalette(t *testing.T) {
 		&gif.GIF{Image: []*image.Paletted{mark}, Delay: []int{0}},
 		".gif",
 		TopRight,
-		gif.EncodeAll,
-		gif.DecodeAll,
+		gif.EncodeAll, gif.DecodeAll,
 	)
 	frame := out.Image[0]
 	a.Equal(color.RGBAModel.Convert(frame.At(256, 0)), red)

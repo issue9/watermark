@@ -45,11 +45,7 @@ func (w *Watermark) markAPNG(src io.ReadWriteSeeker) error {
 			dstImg = image.NewNRGBA(b)
 		}
 		draw.Draw(dstImg, b, img, b.Min, draw.Src)
-		mark := w.image
-		if w.apngImg != nil { // 水印也是 APNG，按帧循环使用
-			mark = w.apngImg.Image[index%len(w.apngImg.Image)]
-		}
-		draw.Draw(dstImg, b, mark, b.Min.Add(point), draw.Over)
+		draw.Draw(dstImg, b, w.markFrame(index), b.Min.Add(point), draw.Over)
 		srcPNG.Image[index] = dstImg
 	}
 
