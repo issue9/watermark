@@ -14,16 +14,6 @@ var (
 	errUnsupported = errorUnsupported{}
 	errTooLarge    = localeutil.Error("watermark too large")
 	errNoFrames    = localeutil.Error("no frames")
-
-	// ErrUnsupportedWatermarkType 不支持的水印类型
-	//
-	// Deprecated: 请使用 [ErrUnsupported]
-	ErrUnsupportedWatermarkType = ErrUnsupported()
-
-	// ErrWatermarkTooLarge 当水印放不下时返回此错误
-	//
-	// Deprecated: 请使用 [ErrTooLarge]
-	ErrWatermarkTooLarge = ErrTooLarge()
 )
 
 type errorUnsupported struct{}
