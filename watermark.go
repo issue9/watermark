@@ -269,7 +269,7 @@ func (w *Watermark) markFrame(index int) image.Image {
 //
 // point 为 draw.Draw 的 sp 参数，水印左上角落在 dst 中的 (-point.X, -point.Y) 处。
 func (w *Watermark) checkTooLarge(point image.Point, dst image.Rectangle, opt options) error {
-	mark := w.image.Bounds()
+	mark := w.getMarkBound()
 	x, y := -point.X, -point.Y
 	if !fitsWithPadding(x, mark.Dx(), dst.Dx(), opt.padding) ||
 		!fitsWithPadding(y, mark.Dy(), dst.Dy(), opt.padding) {
@@ -282,35 +282,45 @@ func fitsWithPadding(start, size, extent, padding int) bool {
 	if padding < 0 || padding > extent || size > extent-padding {
 		return false
 	}
-
 	return start >= 0 && start <= extent && size <= extent-start
 }
 
-func (w *Watermark) getPoint(width, height int, opt options) image.Point {
-	var point image.Point
+func (w *Watermark) getMarkBound() image.Rectangle {
+	mark := w.image.Bounds()
+	if w.gifImg != nil {
+		mark = image.Rect(0, 0, w.gifImg.Config.Width, w.gifImg.Config.Height)
+	}
+	return mark
+}
 
+// 计算水印的在目标画布上的起点位置
+//
+// width 和 height 为目标画布的大小。
+func (w *Watermark) getPoint(width, height int, opt options) image.Point {
+	mark := w.getMarkBound()
+	var point image.Point
 	switch opt.pos {
 	case TopLeft:
 		point = image.Point{X: -opt.padding, Y: -opt.padding}
 	case TopRight:
 		point = image.Point{
-			X: -(width - opt.padding - w.image.Bounds().Dx()),
+			X: -(width - opt.padding - mark.Dx()),
 			Y: -opt.padding,
 		}
 	case BottomLeft:
 		point = image.Point{
 			X: -opt.padding,
-			Y: -(height - opt.padding - w.image.Bounds().Dy()),
+			Y: -(height - opt.padding - mark.Dy()),
 		}
 	case BottomRight:
 		point = image.Point{
-			X: -(width - opt.padding - w.image.Bounds().Dx()),
-			Y: -(height - opt.padding - w.image.Bounds().Dy()),
+			X: -(width - opt.padding - mark.Dx()),
+			Y: -(height - opt.padding - mark.Dy()),
 		}
 	case Center:
 		point = image.Point{
-			X: -(width - opt.padding - w.image.Bounds().Dx()) / 2,
-			Y: -(height - opt.padding - w.image.Bounds().Dy()) / 2,
+			X: -(width - opt.padding - mark.Dx()) / 2,
+			Y: -(height - opt.padding - mark.Dy()) / 2,
 		}
 	default:
 		panic("无效的 pos 值")
