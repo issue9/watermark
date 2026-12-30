@@ -62,7 +62,7 @@ func TestNewFromFile(t *testing.T) {
 	a := assert.New(t, false)
 
 	w, err := NewFromFile("./testdata/watermark.unsupported", WithPadding(10), WithPosition(TopLeft))
-	a.Equal(err, ErrUnsupportedWatermarkType).Nil(w)
+	a.Equal(err, ErrUnsupported()).Nil(w)
 
 	a.Panic(func() {
 		w, err = NewFromFile("./testdata/watermark.png", WithPadding(10), WithPosition(-1))
@@ -75,7 +75,7 @@ func TestNewFromFile(t *testing.T) {
 	w, err = NewFromFile("./testdata/watermark.png", WithPadding(10), WithPosition(TopLeft))
 	a.NotError(err).NotNil(w)
 	err = w.MarkFile(dest)
-	a.Equal(err, ErrUnsupportedWatermarkType)
+	a.Equal(err, ErrUnsupported())
 }
 
 func TestNewOptions(t *testing.T) {
@@ -180,7 +180,7 @@ func TestWater_checkTooLarge(t *testing.T) {
 	// 有 padding 时放不下
 	opt := options{padding: w.padding, pos: w.pos}
 	point := w.getPoint(dst.Dx(), dst.Dy(), opt)
-	a.Equal(w.checkTooLarge(point, dst, opt), ErrWatermarkTooLarge)
+	a.Equal(w.checkTooLarge(point, dst, opt), ErrTooLarge())
 
 	// padding 为 0 正好 1：1 覆盖
 	opt.padding = 0
