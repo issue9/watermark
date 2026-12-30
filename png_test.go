@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/gif"
 	"image/png"
 	"io"
 	"os"
@@ -225,4 +226,96 @@ func TestIsBit16(t *testing.T) {
 	frame16 := image.NewNRGBA64(image.Rect(0, 0, 2, 2))
 	frame16.SetNRGBA64(0, 0, color.NRGBA64{R: 0xffff, A: 0xffff})
 	check("16-bit", frame16, 16)
+}
+
+// 将 mark 水印并入 bg 写入文件之后再读取并返回，两者格式可以不同。
+func markAndDecodeCross[T, M any](
+	t *testing.T,
+	bg T, bgExt string, encodeBg func(io.Writer, T) error, decodeBg func(io.Reader) (T, error),
+	mark M, markExt string, encodeMark func(io.Writer, M) error,
+	pos Pos,
+) T {
+	t.Helper()
+	a := assert.New(t, true)
+
+	var markBuf bytes.Buffer
+	a.NotError(encodeMark(&markBuf, mark))
+	w, err := New(&markBuf, markExt, 0, pos)
+	a.NotError(err).NotNil(w)
+
+	bgFile, err := os.CreateTemp(t.TempDir(), "*"+bgExt)
+	a.NotError(err)
+	defer bgFile.Close()
+	a.NotError(encodeBg(bgFile, bg))
+	_, err = bgFile.Seek(0, io.SeekStart)
+	a.NotError(err)
+	a.NotError(w.Mark(bgFile, bgExt))
+	_, err = bgFile.Seek(0, io.SeekStart)
+	a.NotError(err)
+
+	out, err := decodeBg(bgFile)
+	a.NotError(err)
+	return out
+}
+
+func TestWatermark_APNGMarkOnGIF(t *testing.T) {
+	a := assert.New(t, true)
+	bgFrame := image.NewPaletted(image.Rect(0, 0, 6, 1), color.Palette{color.Black, color.Transparent})
+	bg := &gif.GIF{Image: []*image.Paletted{bgFrame, bgFrame, bgFrame}, Delay: []int{1, 2, 3}, LoopCount: 4}
+
+	red := color.NRGBA{R: 0xff, A: 0xff}
+	green := color.NRGBA{G: 0xff, A: 0xff}
+	blue := color.NRGBA{B: 0xff, A: 0xff}
+	yellow := color.NRGBA{R: 0xff, G: 0xff, A: 0xff}
+	first := image.NewNRGBA(image.Rect(0, 0, 3, 1))
+	first.SetNRGBA(0, 0, red)
+	first.SetNRGBA(2, 0, green)
+	second := image.NewNRGBA(image.Rect(0, 0, 3, 1))
+	second.SetNRGBA(0, 0, blue)
+	second.SetNRGBA(2, 0, yellow)
+	mark := &pngn.PNG{Image: []image.Image{first, second}, Delay: []float64{0.1, 0.1}}
+
+	out := markAndDecodeCross(t, bg, ".gif", gif.EncodeAll, gif.DecodeAll, mark, ".apng", encodeAPNG, TopRight)
+	a.Equal(out.Delay, bg.Delay).Equal(out.LoopCount, bg.LoopCount)
+	a.Equal(len(out.Image), len(bg.Image))
+	for i, frame := range out.Image {
+		want := mark.Image[i%len(mark.Image)]
+		for x, c := range []color.Color{color.Black, color.Black, color.Black, want.At(0, 0), color.Black, want.At(2, 0)} {
+			a.Equal(color.RGBAModel.Convert(frame.At(x, 0)), color.RGBAModel.Convert(c), "frame %d, x=%d", i, x)
+		}
+	}
+}
+
+func TestWatermark_GIFMarkOnAPNG(t *testing.T) {
+	a := assert.New(t, true)
+	black := color.NRGBA{A: 0xff}
+	white := color.NRGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}
+	transparent := color.NRGBA{}
+	bgFrame := image.NewNRGBA(image.Rect(0, 0, 6, 1))
+	for x, c := range []color.NRGBA{black, white, transparent, black, white, transparent} {
+		bgFrame.SetNRGBA(x, 0, c)
+	}
+	bg := &pngn.PNG{Image: []image.Image{bgFrame, bgFrame, bgFrame}, Delay: []float64{0.1, 0.2, 0.3}, LoopCount: 4}
+
+	red, green := color.RGBA{R: 255, A: 255}, color.RGBA{G: 255, A: 255}
+	blue, yellow := color.RGBA{B: 255, A: 255}, color.RGBA{R: 255, G: 255, A: 255}
+	first := image.NewPaletted(image.Rect(0, 0, 3, 1), color.Palette{red, color.Transparent, green})
+	second := image.NewPaletted(first.Bounds(), color.Palette{blue, color.Transparent, yellow})
+	copy(first.Pix, []uint8{0, 1, 2})
+	copy(second.Pix, first.Pix)
+	mark := &gif.GIF{Image: []*image.Paletted{first, second}, Delay: []int{1, 1}}
+
+	out := markAndDecodeCross(t, bg, ".apng", encodeAPNG, decodeAPNG, mark, ".gif", gif.EncodeAll, TopRight)
+	a.Length(out.Delay, len(bg.Delay))
+	for i := range bg.Delay {
+		a.InDelta(out.Delay[i], bg.Delay[i], 1e-9)
+	}
+	a.Equal(out.LoopCount, bg.LoopCount)
+	a.Equal(len(out.Image), len(bg.Image))
+	for i, frame := range out.Image {
+		want := mark.Image[i%len(mark.Image)]
+		for x, c := range []color.Color{black, white, transparent, want.At(0, 0), white, want.At(2, 0)} {
+			a.Equal(color.NRGBAModel.Convert(frame.At(x, 0)), color.NRGBAModel.Convert(c), "frame %d, x=%d", i, x)
+		}
+	}
 }
