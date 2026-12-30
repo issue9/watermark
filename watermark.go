@@ -76,8 +76,7 @@ func NewFromFile(path string, opts ...Option) (*Watermark, error) {
 	return New(f, filepath.Ext(path), opts...)
 }
 
-// NewFromFS 从文件系统初始化 [Watermark] 对象。
-// opts 为水印的配置选项。
+// NewFromFS 从文件系统初始化 [Watermark] 对象
 func NewFromFS(fsys fs.FS, path string, opts ...Option) (*Watermark, error) {
 	f, err := fsys.Open(path)
 	if err != nil {
@@ -110,6 +109,9 @@ func New(r io.Reader, ext string, opts ...Option) (w *Watermark, err error) {
 		img, err = png.Decode(r)
 	case ".gif":
 		gifImg, err = gif.DecodeAll(r)
+		if err != nil {
+			return nil, err
+		}
 		img = gifImg.Image[0]
 	case ".apng":
 		apngImg, err = pngn.DecodeAll(r)
@@ -151,7 +153,7 @@ func IsAllowExt(ext string) bool {
 	return slices.Contains(allowExts, strings.ToLower(ext))
 }
 
-// MarkFile 给指定的文件打上水印，opts 会覆盖本次操作的选项。
+// MarkFile 给指定的文件打上水印
 func (w *Watermark) MarkFile(path string, opts ...Option) error {
 	file, err := os.OpenFile(path, os.O_RDWR, os.ModePerm)
 	if err != nil {
@@ -172,14 +174,17 @@ func (w *Watermark) MarkFile(path string, opts ...Option) error {
 // 水印图片先编码到缓冲区，再回写到 src 的起始位置；如果新内容比原内容短，
 // src 尾部可能残留旧字节，调用方需根据返回的字节数自行截断。
 // opts 会覆盖本次操作的选项，不会修改 [Watermark] 本身。
-func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string, opts ...Option) (int64, error) {
+func (w *Watermark) Mark(src io.ReadWriteSeeker, ext string, opts ...Option) (n int64, err error) {
+	if n, err = src.Seek(0, io.SeekStart); err != nil {
+		return n, err
+	}
+
 	opt := options{padding: w.padding, pos: w.pos}
 	for _, o := range opts {
 		o(&opt)
 	}
 
 	var srcImg image.Image
-	var err error
 
 	ext = strings.ToLower(ext)
 	switch ext {
