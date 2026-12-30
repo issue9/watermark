@@ -2,7 +2,7 @@ watermark
 [![Go](https://github.com/issue9/watermark/workflows/Go/badge.svg)](https://github.com/issue9/watermark/actions?query=workflow%3AGo)
 [![codecov](https://codecov.io/gh/issue9/watermark/branch/master/graph/badge.svg)](https://codecov.io/gh/issue9/watermark)
 [![license](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat)](https://opensource.org/licenses/MIT)
-[![PkgGoDev](https://pkg.go.dev/badge/github.com/issue9/watermark)](https://pkg.go.dev/github.com/issue9/watermark)
+[![PkgGoDev](https://pkg.go.dev/badge/github.com/issue9/watermark/v2)](https://pkg.go.dev/github.com/issue9/watermark/v2)
 ======
 
 watermark 提供了简单的图片水印处理功能。支持处理 APNG、GIF、JPEG、PNG 和 WebP，水印也只支持这些类型的文件。
