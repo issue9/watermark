@@ -43,7 +43,7 @@ func output(a *assert.Assertion, pos Pos, bgExt string) {
 	src := "./testdata/background" + bgExt
 
 	for _, water := range waters {
-		w, err := NewFromFile(water, 10, pos)
+		w, err := NewFromFile(water, WithPadding(10), WithPosition(pos))
 		a.NotError(err).NotNil(w)
 
 		// dest 同时也要作用于 w.MarkFile，所以后缀名一定要正确
@@ -57,21 +57,33 @@ func output(a *assert.Assertion, pos Pos, bgExt string) {
 func TestNewFromFile(t *testing.T) {
 	a := assert.New(t, false)
 
-	w, err := NewFromFile("./testdata/watermark.unsupported", 10, TopLeft)
+	w, err := NewFromFile("./testdata/watermark.unsupported", WithPadding(10), WithPosition(TopLeft))
 	a.Equal(err, ErrUnsupportedWatermarkType).Nil(w)
 
 	a.Panic(func() {
-		w, err = NewFromFile("./testdata/watermark.png", 10, -1)
+		w, err = NewFromFile("./testdata/watermark.png", WithPadding(10), WithPosition(-1))
 	})
 
 	src := "./testdata/background.unsupported"
 	dest := "./testdata/output/unsupported.unsupported"
 	copyBackgroundFile(a, dest, src)
 
-	w, err = NewFromFile("./testdata/watermark.png", 10, TopLeft)
+	w, err = NewFromFile("./testdata/watermark.png", WithPadding(10), WithPosition(TopLeft))
 	a.NotError(err).NotNil(w)
 	err = w.MarkFile(dest)
 	a.Equal(err, ErrUnsupportedWatermarkType)
+}
+
+func TestNewOptions(t *testing.T) {
+	a := assert.New(t, true)
+
+	w, err := NewFromFile("./testdata/watermark.png")
+	a.NotError(err).NotNil(w)
+	a.Equal(w.padding, 0).Equal(w.pos, TopLeft)
+
+	w, err = NewFromFile("./testdata/watermark.png", WithPadding(10), WithPosition(BottomRight))
+	a.NotError(err).NotNil(w)
+	a.Equal(w.padding, 10).Equal(w.pos, BottomRight)
 }
 
 func TestWatermark_MarkFile(t *testing.T) {
@@ -103,7 +115,7 @@ func TestIsAllowExt(t *testing.T) {
 func TestWater_checkTooLarge(t *testing.T) {
 	a := assert.New(t, false)
 
-	w, err := NewFromFile("./testdata/watermark.png", 10, BottomRight)
+	w, err := NewFromFile("./testdata/watermark.png", WithPadding(10), WithPosition(BottomRight))
 	a.NotError(err).NotNil(w)
 	dst := image.Rect(0, 0, w.image.Bounds().Dx(), w.image.Bounds().Dy())
 	a.Equal(w.checkTooLarge(image.Point{X: 0, Y: 0}, dst), ErrWatermarkTooLarge)
@@ -128,7 +140,7 @@ func markAndDecodeAnimate[T any](
 
 	var markBuf bytes.Buffer
 	a.NotError(encode(&markBuf, mark))
-	w, err := New(&markBuf, ext, 0, pos)
+	w, err := New(&markBuf, ext, WithPadding(0), WithPosition(pos))
 	a.NotError(err).NotNil(w)
 
 	bgFile, err := os.CreateTemp(t.TempDir(), "*"+ext)

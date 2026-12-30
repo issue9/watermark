@@ -257,7 +257,7 @@ func TestWebP_WebPMarkOnAPNG(t *testing.T) {
 func TestWebP_Errors(t *testing.T) {
 	a := assert.New(t, false)
 
-	w, err := New(strings.NewReader("not a webp"), ".webp", 0, TopLeft)
+	w, err := New(strings.NewReader("not a webp"), ".webp", WithPadding(0), WithPosition(TopLeft))
 	a.Error(err).Nil(w)
 
 	red := color.NRGBA{R: 0xff, A: 0xff}
@@ -265,7 +265,7 @@ func TestWebP_Errors(t *testing.T) {
 	mark.SetNRGBA(0, 0, red)
 	var buf bytes.Buffer
 	a.NotError(encodeWebP(&buf, mark))
-	w, err = New(&buf, ".WEBP", 10, BottomRight)
+	w, err = New(&buf, ".WEBP", WithPadding(10), WithPosition(BottomRight))
 	a.NotError(err).NotNil(w).Nil(w.webpImg)
 
 	bg := image.NewNRGBA(image.Rect(0, 0, 2, 2))
@@ -308,7 +308,7 @@ func TestWebP_MarkFile(t *testing.T) {
 	a.NotError(encodeWebP(bgFile, solidNRGBA(image.Rect(0, 0, 3, 1), black)))
 	a.NotError(bgFile.Close())
 
-	w, err := NewFromFile(markPath, 0, TopLeft)
+	w, err := NewFromFile(markPath, WithPadding(0), WithPosition(TopLeft))
 	a.NotError(err).NotNil(w)
 	a.NotError(w.MarkFile(bgPath))
 

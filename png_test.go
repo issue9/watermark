@@ -88,7 +88,7 @@ func TestWatermark_APNGStaticMark(t *testing.T) {
 	mark.SetNRGBA(0, 0, red)
 	var buf bytes.Buffer
 	a.NotError(png.Encode(&buf, mark))
-	w, err := New(&buf, ".png", 0, TopLeft)
+	w, err := New(&buf, ".png", WithPadding(0), WithPosition(TopLeft))
 	a.NotError(err).NotNil(w)
 	a.Nil(w.apngImg)
 
@@ -129,7 +129,7 @@ func TestWatermark_APNGMarkOnPNG(t *testing.T) {
 		Image: []image.Image{first, second},
 		Delay: []float64{0.1, 0.1},
 	}))
-	w, err := New(&markBuf, ".APNG", 0, TopLeft)
+	w, err := New(&markBuf, ".APNG", WithPadding(0), WithPosition(TopLeft))
 	a.NotError(err).NotNil(w).NotNil(w.apngImg)
 
 	black := color.NRGBA{A: 0xff}
@@ -161,7 +161,7 @@ func TestWatermark_APNGMarkOnPNG(t *testing.T) {
 func TestAPNG_Errors(t *testing.T) {
 	a := assert.New(t, false)
 
-	w, err := New(strings.NewReader("not a png"), ".apng", 0, TopLeft)
+	w, err := New(strings.NewReader("not a png"), ".apng", WithPadding(0), WithPosition(TopLeft))
 	a.Error(err).Nil(w)
 
 	red := color.NRGBA{R: 0xff, A: 0xff}
@@ -169,7 +169,7 @@ func TestAPNG_Errors(t *testing.T) {
 	mark.SetNRGBA(0, 0, red)
 	var buf bytes.Buffer
 	a.NotError(png.Encode(&buf, mark))
-	w, err = New(&buf, ".png", 10, BottomRight)
+	w, err = New(&buf, ".png", WithPadding(10), WithPosition(BottomRight))
 	a.NotError(err)
 
 	bg := image.NewNRGBA(image.Rect(0, 0, 2, 2))
@@ -201,7 +201,7 @@ func TestIsBit16(t *testing.T) {
 	mark.SetNRGBA(0, 0, red)
 	var markBuf bytes.Buffer
 	a.NotError(png.Encode(&markBuf, mark))
-	w, err := New(&markBuf, ".png", 0, TopLeft)
+	w, err := New(&markBuf, ".png", WithPadding(0), WithPosition(TopLeft))
 	a.NotError(err)
 
 	check := func(name string, frame image.Image, wantDepth byte) {
@@ -246,7 +246,7 @@ func markAndDecodeCross[T, M any](
 
 	var markBuf bytes.Buffer
 	a.NotError(encodeMark(&markBuf, mark))
-	w, err := New(&markBuf, markExt, 0, pos)
+	w, err := New(&markBuf, markExt, WithPadding(0), WithPosition(pos))
 	a.NotError(err).NotNil(w)
 
 	bgFile, err := os.CreateTemp(t.TempDir(), "*"+bgExt)

@@ -65,39 +65,38 @@ func AllowExts() []string { return slices.Clone(allowExts) }
 
 // NewFromFile 从文件声明一个 [Watermark] 对象
 //
-// path 为水印文件的路径；
-// padding 为水印在目标图像上的留白大小；
-// pos 水印的位置。
-func NewFromFile(path string, padding int, pos Pos) (*Watermark, error) {
+// path 为水印文件的路径；opts 为水印的配置选项。
+func NewFromFile(path string, opts ...Option) (*Watermark, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 
-	return New(f, filepath.Ext(path), padding, pos)
+	return New(f, filepath.Ext(path), opts...)
 }
 
-// NewFromFS 从文件系统初始化 [Watermark] 对象
-func NewFromFS(fsys fs.FS, path string, padding int, pos Pos) (*Watermark, error) {
+// NewFromFS 从文件系统初始化 [Watermark] 对象。
+// opts 为水印的配置选项。
+func NewFromFS(fsys fs.FS, path string, opts ...Option) (*Watermark, error) {
 	f, err := fsys.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
 
-	return New(f, filepath.Ext(path), padding, pos)
+	return New(f, filepath.Ext(path), opts...)
 }
 
 // New 声明 [Watermark] 对象
 //
 // r 为水印图片内容；
 // ext 为水印图片的扩展名，会根据扩展名判断图片类型；
-// padding 为水印在目标图像上的留白大小；
-// pos 图片位置；
-func New(r io.Reader, ext string, padding int, pos Pos) (w *Watermark, err error) {
-	if pos < TopLeft || pos > Center {
-		panic("无效的 pos 值")
+// opts 为水印的配置选项。
+func New(r io.Reader, ext string, opts ...Option) (w *Watermark, err error) {
+	w = &Watermark{pos: TopLeft}
+	for _, opt := range opts {
+		opt(w)
 	}
 
 	var img image.Image
@@ -126,14 +125,11 @@ func New(r io.Reader, ext string, padding int, pos Pos) (w *Watermark, err error
 		return nil, err
 	}
 
-	return &Watermark{
-		image:   img,
-		gifImg:  gifImg,
-		apngImg: apngImg,
-		webpImg: webpImg,
-		padding: padding,
-		pos:     pos,
-	}, nil
+	w.image = img
+	w.gifImg = gifImg
+	w.apngImg = apngImg
+	w.webpImg = webpImg
+	return w, nil
 }
 
 // IsAllowExt 该扩展名的图片是否允许使用水印

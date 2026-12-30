@@ -15,7 +15,11 @@ watermark 提供了简单的图片水印处理功能。支持处理 APNG、GIF�
 不超过 256 色时保留原色，超过时保留透明色并将相近的颜色合并。
 
 ```go
-w, err := watermark.New("./path/to/watermark/file", 2, watermark.Center)
+w, err := watermark.NewFromFile(
+	"./path/to/watermark/file",
+	watermark.WithPadding(2),
+	watermark.WithPosition(watermark.Center),
+)
 if err != nil{
     panic(err)
 }
